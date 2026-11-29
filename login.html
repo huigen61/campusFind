@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>登入與註冊 - 校園失物招領系統</title>
+  <style>
+    body { margin: 0; font-family: "Microsoft JhengHei", sans-serif; background: #f1f5f9; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    .auth-box { background: white; padding: 32px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); width: 360px; }
+    h2 { margin-top: 0; text-align: center; color: #1e293b; }
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 13px; color: #475569; margin-bottom: 4px; }
+    input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+    button { width: 100%; padding: 10px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 8px; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .forgot-link { text-align: right; margin-top: 10px; font-size: 12px; color: #64748b; cursor: pointer; }
+    .forgot-link:hover { color: #2563eb; text-decoration: underline; }
+    .toggle-link { text-align: center; margin-top: 16px; font-size: 13px; color: #2563eb; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div class="auth-box">
+    <h2 id="form-title">系統登入</h2>
+
+    <form id="auth-form">
+      <!-- 註冊時才顯示的欄位：學號與姓名 -->
+      <div id="register-fields" style="display: none;">
+        <div class="form-group">
+          <label>學號 / 教職員編號</label>
+          <input type="text" id="user-id" placeholder="例如：B1344025">
+        </div>
+        <div class="form-group">
+          <label>真實姓名</label>
+          <input type="text" id="user-name" placeholder="請輸入姓名">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>學校 Email</label>
+        <input type="email" id="user-email" placeholder="例如：B1344025@cgu.edu.tw" required>
+      </div>
+
+      <div class="form-group">
+        <label>密碼（至少 6 位數）</label>
+        <input type="password" id="user-password" placeholder="請輸入密碼" required>
+      </div>
+
+      <button type="submit" id="submit-btn">登入</button>
+    </form>
+
+    <div class="forgot-link" id="forgot-password">忘記密碼？</div>
+    <div class="toggle-link" id="toggle-mode">還沒有帳號？點此註冊</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
+      authDomain: "campusfind-9cc5e.firebaseapp.com",
+      projectId: "campusfind-9cc5e",
+      storageBucket: "campusfind-9cc5e.firebasestorage.app",
+      messagingSenderId: "795448627230",
+      appId: "1:795448627230:web:9b0cb57cd16c23b5dede0f"
+    };
+
+    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let isRegisterMode = false;
+
+    const authForm = document.getElementById("auth-form");
+    const formTitle = document.getElementById("form-title");
+    const registerFields = document.getElementById("register-fields");
+    const submitBtn = document.getElementById("submit-btn");
+    const forgotPassword = document.getElementById("forgot-password");
+    const toggleMode = document.getElementById("toggle-mode");
+
+    // 常見 Firebase 錯誤代碼轉中文
+    function getFriendlyErrorMessage(errorCode) {
+      const errorMap = {
+        "auth/invalid-credential": "Email 或密碼錯誤，請重新確認。",
+        "auth/user-not-found": "找不到此帳號，請確認 Email 或先註冊。",
+        "auth/wrong-password": "密碼錯誤，請再試一次。",
+        "auth/email-already-in-use": "這個 Email 已經註冊過了，請直接登入。",
+        "auth/weak-password": "密碼強度不足，請輸入至少 6 位數。",
+        "auth/invalid-email": "Email 格式不正確。",
+        "auth/too-many-requests": "嘗試次數過多，請稍後再試。"
+      };
+      return errorMap[errorCode] || `發生錯誤（${errorCode}），請稍後再試。`;
+    }
+
+    // 切換「登入」與「註冊」模式
+    toggleMode.addEventListener("click", () => {
+      isRegisterMode = !isRegisterMode;
+      formTitle.textContent = isRegisterMode ? "註冊新帳號" : "系統登入";
+      registerFields.style.display = isRegisterMode ? "block" : "none";
+      forgotPassword.style.display = isRegisterMode ? "none" : "block";
+      submitBtn.textContent = isRegisterMode ? "註冊並登入" : "登入";
+      toggleMode.textContent = isRegisterMode ? "已有帳號？返回登入" : "還沒有帳號？點此註冊";
+    });
+
+    // 忘記密碼：寄送重設密碼信
+    forgotPassword.addEventListener("click", async () => {
+      const email = document.getElementById("user-email").value.trim().toLowerCase();
+      if (!email) {
+        alert("請先在上方輸入您的學校 Email，再點擊忘記密碼。");
+        return;
+      }
+
+      try {
+        await sendPasswordResetEmail(auth, email);
+        alert(`重設密碼信已寄至 ${email}，請前往信箱查看（若沒看到請檢查垃圾郵件）。`);
+      } catch (error) {
+        alert(getFriendlyErrorMessage(error.code));
+      }
+    });
+
+    // 送出表單（支援點擊按鈕與按 Enter）
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      // 統一轉小寫，避免大小寫不一致導致查詢不到 Firestore 資料
+      const email = document.getElementById("user-email").value.trim().toLowerCase();
+      const password = document.getElementById("user-password").value;
+
+      if (!email || !password) {
+        alert("請填寫 Email 與密碼！");
+        return;
+      }
+
+      // 鎖定按鈕防止連點
+      submitBtn.disabled = true;
+      const originalText = submitBtn.textContent;
+      submitBtn.textContent = "處理中...";
+
+      try {
+        if (isRegisterMode) {
+          const userId = document.getElementById("user-id").value.trim().toUpperCase();
+          const name = document.getElementById("user-name").value.trim();
+
+          if (!userId || !name) {
+            alert("註冊請務必填寫學號與姓名！");
+            return;
+          }
+
+          // 限制只能使用學校信箱註冊
+          if (!email.endsWith("@cgu.edu.tw")) {
+            alert("請使用學校信箱（@cgu.edu.tw）註冊！");
+            return;
+          }
+
+          // 1. 先檢查學號是否已被註冊，避免覆蓋既有資料
+          const userDocRef = doc(db, "users", userId);
+          const existingDoc = await getDoc(userDocRef);
+          if (existingDoc.exists()) {
+            alert("此學號／教職員編號已被註冊，請確認後再試！");
+            return;
+          }
+
+          // 2. 建立 Firebase Auth 帳號
+          const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+
+          const newUserData = {
+            uid: userCredential.user.uid,
+            userId: userId,
+            name: name,
+            email: email,
+            role: "一般師生"
+          };
+
+          // 3. 寫入 Firestore 的 users 集合
+          await setDoc(userDocRef, newUserData);
+
+          // 4. 儲存目前登入者資訊
+          localStorage.setItem("currentUser", JSON.stringify(newUserData));
+
+          alert("註冊成功！");
+        } else {
+          // 1. 執行 Firebase Auth 登入
+          await signInWithEmailAndPassword(auth, email, password);
+
+          // 2. 用 Email 從 users 集合查詢該使用者的完整資料與角色
+          const q = query(collection(db, "users"), where("email", "==", email));
+          const querySnapshot = await getDocs(q);
+
+          let userData = { email: email, role: "一般師生" };
+          querySnapshot.forEach((docSnap) => {
+            userData = docSnap.data();
+          });
+
+          // 3. 儲存目前登入者資訊
+          localStorage.setItem("currentUser", JSON.stringify(userData));
+
+          alert(`登入成功！歡迎 ${userData.name || email}（身分：${userData.role}）`);
+        }
+
+        // 登入成功後跳轉至個人專區（等第 2 組完成首頁後可改為 index.html）
+        window.location.href = "profile.html";
+
+      } catch (error) {
+        alert(getFriendlyErrorMessage(error.code));
+      } finally {
+        // 恢復按鈕狀態
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    });
+  </script>
+</body>
+</html>
