@@ -1,0 +1,174 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拾獲物刊登 - 校園失物招領系統</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background: #f1f5f9;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        h2 {
+            text-align: center;
+            color: #1e293b;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: #475569;
+            font-size: 14px;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+
+        textarea {
+            height: 100px;
+            resize: vertical;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>拾獲物刊登</h2>
+
+    <form id="found-form">
+
+        <div class="form-group">
+            <label>物品名稱</label>
+            <input type="text" id="item-name"
+                   placeholder="例如：黑色錢包" required>
+        </div>
+
+        <div class="form-group">
+            <label>物品類別</label>
+            <select id="item-category" required>
+                <option value="">請選擇類別</option>
+                <option value="證件">證件</option>
+                <option value="3C產品">3C產品</option>
+                <option value="生活用品">生活用品</option>
+                <option value="衣物">衣物</option>
+                <option value="其他">其他</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>拾獲地點</label>
+            <input type="text" id="found-location"
+                   placeholder="例如：圖書館一樓" required>
+        </div>
+
+        <div class="form-group">
+            <label>拾獲日期</label>
+            <input type="date" id="found-date" required>
+        </div>
+
+        <div class="form-group">
+            <label>物品描述</label>
+            <textarea id="item-description"
+                      placeholder="請描述物品外觀或特徵"></textarea>
+        </div>
+
+        <div class="form-group">
+            <label>保管據點</label>
+            <select id="storage-point" required>
+                <option value="">請選擇保管據點</option>
+                <option value="學務處">學務處</option>
+                <option value="教官室">教官室</option>
+                <option value="圖書館服務台">圖書館服務台</option>
+            </select>
+        </div>
+
+        <button type="submit">刊登拾獲物</button>
+
+    </form>
+
+</div>
+<script type="module">
+    import { db } from "./firebase.js";
+    import {
+        collection,
+        addDoc,
+        serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const foundForm = document.getElementById("found-form");
+
+    foundForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const itemName = document.getElementById("item-name").value.trim();
+        const category = document.getElementById("item-category").value;
+        const location = document.getElementById("found-location").value.trim();
+        const date = document.getElementById("found-date").value;
+        const description = document.getElementById("item-description").value.trim();
+        const storagePoint = document.getElementById("storage-point").value;
+
+        try {
+            await addDoc(collection(db, "foundItems"), {
+                itemName: itemName,
+                category: category,
+                location: location,
+                date: date,
+                description: description,
+                storagePoint: storagePoint,
+                status: category === "證件" ? "待個資遮蔽審核" : "待認領",
+                createdAt: serverTimestamp()
+            });
+
+            alert("拾獲物刊登成功！");
+
+            foundForm.reset();
+
+        } catch (error) {
+            console.error("新增失敗：", error);
+            alert("刊登失敗，請稍後再試！");
+        }
+    });
+</script>
+</body>
+</html>
