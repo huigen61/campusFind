@@ -49,17 +49,16 @@
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-    // 【重要】請替換成你們 Firebase 專案設定裡的 firebaseConfig
     const firebaseConfig = {
-  apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
-  authDomain: "campusfind-9cc5e.firebaseapp.com",
-  projectId: "campusfind-9cc5e",
-  storageBucket: "campusfind-9cc5e.firebasestorage.app",
-  messagingSenderId: "795448627230",
-  appId: "1:795448627230:web:9b0cb57cd16c23b5dede0f"
-};
+      apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
+      authDomain: "campusfind-9cc5e.firebaseapp.com",
+      projectId: "campusfind-9cc5e",
+      storageBucket: "campusfind-9cc5e.firebasestorage.app",
+      messagingSenderId: "795448627230",
+      appId: "1:795448627230:web:9b0cb57cd16c23b5dede0f"
+    };
 
     const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
     const auth = getAuth(app);
@@ -104,19 +103,37 @@
           // 1. 建立 Firebase Auth 帳號
           await createUserWithEmailAndPassword(auth, email, password);
 
-          // 2. 寫入 Firestore 的 users 集合（符合第 1 組建好的欄位結構）
-          await setDoc(doc(db, "users", userId), {
+          const newUserData = {
             userId: userId,
             name: name,
             email: email,
             role: "一般師生"
-          });
+          };
+
+          // 2. 寫入 Firestore 的 users 集合（以學號作為文件 ID，對齊現有資料庫格式）
+          await setDoc(doc(db, "users", userId), newUserData);
+
+          // 3. 儲存目前登入者資訊
+          localStorage.setItem("currentUser", JSON.stringify(newUserData));
 
           alert("註冊成功！");
         } else {
-          // 執行登入
+          // 1. 執行 Firebase Auth 登入
           await signInWithEmailAndPassword(auth, email, password);
-          alert("登入成功！");
+
+          // 2. 用 Email 從 users 集合查詢該使用者的完整資料與角色（一般師生 / 管理員）
+          const q = query(collection(db, "users"), where("email", "==", email));
+          const querySnapshot = await getDocs(q);
+
+          let userData = { email: email, role: "一般師生" };
+          querySnapshot.forEach((docSnap) => {
+            userData = docSnap.data();
+          });
+
+          // 3. 儲存目前登入者資訊，方便其他頁面判斷是否為管理員
+          localStorage.setItem("currentUser", JSON.stringify(userData));
+
+          alert(`登入成功！歡迎 ${userData.name || email}（身分：${userData.role}）`);
         }
 
         // 登入成功後跳轉至個人專區（等第 2 組完成首頁後可改為 index.html）
