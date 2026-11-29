@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>登入與註冊 - 校園失物招領系統</title>
+  <style>
+    body { margin: 0; font-family: "Microsoft JhengHei", sans-serif; background: #f1f5f9; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    .auth-box { background: white; padding: 32px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); width: 360px; }
+    h2 { margin-top: 0; text-align: center; color: #1e293b; }
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 13px; color: #475569; margin-bottom: 4px; }
+    input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+    button { width: 100%; padding: 10px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 8px; }
+    button:hover { background: #1d4ed8; }
+    .toggle-link { text-align: center; margin-top: 16px; font-size: 13px; color: #2563eb; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div class="auth-box">
+    <h2 id="form-title">系統登入</h2>
+
+    <!-- 註冊時才顯示的欄位：學號與姓名 -->
+    <div id="register-fields" style="display: none;">
+      <div class="form-group">
+        <label>學號 / 教職員編號</label>
+        <input type="text" id="user-id" placeholder="例如：B1344025">
+      </div>
+      <div class="form-group">
+        <label>真實姓名</label>
+        <input type="text" id="user-name" placeholder="請輸入姓名">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>學校 Email</label>
+      <input type="email" id="user-email" placeholder="例如：B1344025@cgu.edu.tw">
+    </div>
+
+    <div class="form-group">
+      <label>密碼（至少 6 位數）</label>
+      <input type="password" id="user-password" placeholder="請輸入密碼">
+    </div>
+
+    <button id="submit-btn">登入</button>
+    <div class="toggle-link" id="toggle-mode">還沒有帳號？點此註冊</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    // 【重要】請替換成你們 Firebase 專案設定裡的 firebaseConfig
+    const firebaseConfig = {
+  apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
+  authDomain: "campusfind-9cc5e.firebaseapp.com",
+  projectId: "campusfind-9cc5e",
+  storageBucket: "campusfind-9cc5e.firebasestorage.app",
+  messagingSenderId: "795448627230",
+  appId: "1:795448627230:web:9b0cb57cd16c23b5dede0f"
+};
+
+    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let isRegisterMode = false;
+
+    const formTitle = document.getElementById("form-title");
+    const registerFields = document.getElementById("register-fields");
+    const submitBtn = document.getElementById("submit-btn");
+    const toggleMode = document.getElementById("toggle-mode");
+
+    // 切換「登入」與「註冊」模式
+    toggleMode.addEventListener("click", () => {
+      isRegisterMode = !isRegisterMode;
+      formTitle.textContent = isRegisterMode ? "註冊新帳號" : "系統登入";
+      registerFields.style.display = isRegisterMode ? "block" : "none";
+      submitBtn.textContent = isRegisterMode ? "註冊並登入" : "登入";
+      toggleMode.textContent = isRegisterMode ? "已有帳號？返回登入" : "還沒有帳號？點此註冊";
+    });
+
+    // 送出表單
+    submitBtn.addEventListener("click", async () => {
+      const email = document.getElementById("user-email").value.trim();
+      const password = document.getElementById("user-password").value;
+
+      if (!email || !password) {
+        alert("請填寫 Email 與密碼！");
+        return;
+      }
+
+      try {
+        if (isRegisterMode) {
+          const userId = document.getElementById("user-id").value.trim().toUpperCase();
+          const name = document.getElementById("user-name").value.trim();
+
+          if (!userId || !name) {
+            alert("註冊請務必填寫學號與姓名！");
+            return;
+          }
+
+          // 1. 建立 Firebase Auth 帳號
+          await createUserWithEmailAndPassword(auth, email, password);
+
+          // 2. 寫入 Firestore 的 users 集合（符合第 1 組建好的欄位結構）
+          await setDoc(doc(db, "users", userId), {
+            userId: userId,
+            name: name,
+            email: email,
+            role: "一般師生"
+          });
+
+          alert("註冊成功！");
+        } else {
+          // 執行登入
+          await signInWithEmailAndPassword(auth, email, password);
+          alert("登入成功！");
+        }
+
+        // 登入成功後跳轉至個人專區（等第 2 組完成首頁後可改為 index.html）
+        window.location.href = "profile.html";
+
+      } catch (error) {
+        alert("操作失敗：" + error.message);
+      }
+    });
+  </script>
+</body>
+</html>
