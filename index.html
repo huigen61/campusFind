@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拾獲物列表 - 校園失物招領系統</title>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 30px 20px;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background: #f1f5f9;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: auto;
+        }
+
+        h2 {
+            text-align: center;
+            color: #1e293b;
+        }
+
+        .filter {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        input, select {
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        input {
+            flex: 1;
+        }
+
+        .item {
+            background: white;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 10px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.05);
+        }
+
+        .item h3 {
+            color: #2563eb;
+            margin-top: 0;
+        }
+
+        .item p {
+            color: #475569;
+            line-height: 1.7;
+        }
+
+        .status {
+            color: #16a34a;
+            font-weight: bold;
+        }
+
+        @media (max-width: 600px) {
+            .filter {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<script type="module" src="navbar.js"></script>
+<div class="container">
+
+    <h2>校園拾獲物列表</h2>
+
+    <div class="filter">
+        <input type="text" id="search"
+               placeholder="搜尋物品名稱或拾獲地點">
+
+        <select id="category">
+            <option value="">全部類別</option>
+            <option value="證件">證件</option>
+            <option value="3C產品">3C產品</option>
+            <option value="生活用品">生活用品</option>
+            <option value="衣物">衣物</option>
+            <option value="其他">其他</option>
+        </select>
+    </div>
+
+    <div id="item-list">資料載入中...</div>
+
+</div>
+
+<script type="module">
+    import { db } from "./firebase.js";
+
+    import {
+        collection,
+        onSnapshot,
+        query,
+        orderBy
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const itemList = document.getElementById("item-list");
+    const searchInput = document.getElementById("search");
+    const categorySelect = document.getElementById("category");
+
+    let foundItems = [];
+
+    // 即時讀取 Firestore 資料
+    const q = query(
+        collection(db, "foundItems"),
+        orderBy("createdAt", "desc")
+    );
+
+    onSnapshot(q, (snapshot) => {
+
+        foundItems = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        }));
+
+        renderItems();
+
+    }, (error) => {
+        console.error("讀取失敗：", error);
+        itemList.textContent = "資料讀取失敗，請檢查 Firebase 設定。";
+    });
+
+    // 顯示及篩選拾獲物
+    function renderItems() {
+
+        const keyword = searchInput.value.trim().toLowerCase();
+        const category = categorySelect.value;
+
+        const filteredItems = foundItems.filter(item => {
+
+            const matchKeyword =
+                (item.itemName || "").toLowerCase().includes(keyword) ||
+                (item.location || "").toLowerCase().includes(keyword);
+
+            const matchCategory =
+                !category || item.category === category;
+
+            return matchKeyword && matchCategory;
+        });
+
+        itemList.innerHTML = "";
+
+        if (filteredItems.length === 0) {
+            itemList.textContent = "目前沒有符合條件的拾獲物。";
+            return;
+        }
+
+        filteredItems.forEach(item => {
+
+            const card = document.createElement("div");
+            card.className = "item";
+
+            const title = document.createElement("h3");
+            title.textContent = item.itemName || "未命名物品";
+
+            const details = [
+                ["類別", item.category],
+                ["拾獲地點", item.location],
+                ["拾獲日期", item.date],
+                ["物品描述", item.description],
+                ["保管據點", item.storagePoint],
+                ["狀態", item.status]
+            ];
+
+            card.appendChild(title);
+
+            details.forEach(([label, value]) => {
+                const p = document.createElement("p");
+                p.textContent = label + "：" + (value || "無");
+                card.appendChild(p);
+            });
+
+            itemList.appendChild(card);
+        });
+    }
+
+    searchInput.addEventListener("input", renderItems);
+    categorySelect.addEventListener("change", renderItems);
+
+</script>
+
+</body>
+</html>
