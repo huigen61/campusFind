@@ -16,7 +16,7 @@
 </head>
 <body>
 
-  <!-- 載入你寫的共用導覽列 -->
+  <!-- 載入共用導覽列 -->
   <script type="module" src="navbar.js"></script>
 
   <div class="container">
@@ -78,23 +78,9 @@
   </div>
 
   <script type="module">
-    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-
-    // 【重要】請替換成你們 Firebase 專案設定裡的 firebaseConfig
-    const firebaseConfig = {
-    apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
-    authDomain: "campusfind-9cc5e.firebaseapp.com",
-    projectId: "campusfind-9cc5e",
-    storageBucket: "campusfind-9cc5e.firebasestorage.app",
-    messagingSenderId: "795448627230",
-    appId: "1:795448627230:web:9b0cb57cd16c23b5dede0f"
-    };
-
-    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-    const auth = getAuth(app);
-    const db = getFirestore(app);
+    import { db, auth } from "./firebase.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
@@ -105,7 +91,7 @@
 
       const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
 
-      // 1. 讀取「我刊登的拾獲物品」
+      // 1. 讀取「我刊登的拾獲物品」（對齊 found.html 的欄位名稱）
       const foundSnap = await getDocs(query(collection(db, "foundItems"), where("userId", "==", userId)));
       const foundTbody = document.getElementById("my-found-list");
       foundTbody.innerHTML = foundSnap.empty ? `<tr><td colspan="6">尚無刊登紀錄</td></tr>` : "";
@@ -114,11 +100,11 @@
         foundTbody.innerHTML += `
           <tr>
             <td>${d.itemId || doc.id}</td>
-            <td>${d.name}</td>
-            <td>${d.category}</td>
-            <td>${d.foundLocation}</td>
-            <td>${d.storageOffice}</td>
-            <td><span class="badge">${d.status}</span></td>
+            <td>${d.itemName || d.name || "無"}</td>
+            <td>${d.category || "無"}</td>
+            <td>${d.location || d.foundLocation || "無"}</td>
+            <td>${d.storagePoint || d.storageOffice || "無"}</td>
+            <td><span class="badge">${d.status || "待認領"}</span></td>
           </tr>`;
       });
 
@@ -131,8 +117,8 @@
         claimTbody.innerHTML += `
           <tr>
             <td>${d.requestId || doc.id}</td>
-            <td>${d.proofDesc}</td>
-            <td><span class="badge">${d.reviewStatus}</span></td>
+            <td>${d.proofDesc || d.description || "無"}</td>
+            <td><span class="badge">${d.reviewStatus || d.status || "審核中"}</span></td>
           </tr>`;
       });
 
@@ -145,10 +131,10 @@
         lostTbody.innerHTML += `
           <tr>
             <td>${d.reportId || doc.id}</td>
-            <td>${d.name}</td>
-            <td>${d.lostLocation}</td>
-            <td>${d.featureDesc}</td>
-            <td><span class="badge">${d.status}</span></td>
+            <td>${d.itemName || d.name || "無"}</td>
+            <td>${d.lostLocation || d.location || "無"}</td>
+            <td>${d.featureDesc || d.description || "無"}</td>
+            <td><span class="badge">${d.status || "協尋中"}</span></td>
           </tr>`;
       });
     });

@@ -55,7 +55,6 @@ function renderNavbar() {
         <strong style="font-size: 18px; color: #38bdf8;">校園失物招領系統</strong>
         <a href="index.html">失物列表</a>
         <a href="found.html">我要刊登</a>
-        <a href="claim.html">認領申請</a>
         <a href="profile.html">個人專區</a>
         <a href="admin.html" id="nav-admin-link" style="display: none; color: #fbbf24;">管理員後台</a>
       </div>

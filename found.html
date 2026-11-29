@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
@@ -11,12 +10,12 @@
             margin: 0;
             font-family: "Microsoft JhengHei", sans-serif;
             background: #f1f5f9;
-            padding: 40px 20px;
+            padding: 0;
         }
 
         .container {
             max-width: 600px;
-            margin: auto;
+            margin: 40px auto;
             background: white;
             padding: 30px;
             border-radius: 12px;
@@ -129,7 +128,7 @@
 
 </div>
 <script type="module">
-    import { db } from "./firebase.js";
+    import { db, auth } from "./firebase.js";
     import {
         collection,
         addDoc,
@@ -141,6 +140,16 @@
     foundForm.addEventListener("submit", async (e) => {
         e.preventDefault();
 
+        const user = auth.currentUser;
+        if (!user) {
+            alert("請先登入系統再進行刊登！");
+            window.location.href = "login.html";
+            return;
+        }
+
+        // 取得當前登入者學號（例如 b1344021@cgu.edu.tw -> B1344021）
+        const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
+
         const itemName = document.getElementById("item-name").value.trim();
         const category = document.getElementById("item-category").value;
         const location = document.getElementById("found-location").value.trim();
@@ -150,6 +159,7 @@
 
         try {
             await addDoc(collection(db, "foundItems"), {
+                userId: userId,
                 itemName: itemName,
                 category: category,
                 location: location,

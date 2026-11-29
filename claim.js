@@ -5,8 +5,8 @@ import {
   collection,
   runTransaction,
   serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 const COLLECTION_ITEMS = "foundItems";
 const COLLECTION_CLAIMS = "claimRequests";
@@ -75,18 +75,20 @@ async function loadItem() {
 function renderItem(docId, item) {
   itemSection.style.display = "block";
 
-  document.getElementById("itemName").textContent = item.name || "未命名物品";
+  // 同時相容 found.html 的欄位命名與舊欄位命名
+  document.getElementById("itemName").textContent = item.itemName || item.name || "未命名物品";
   document.getElementById("itemId").textContent = item.itemId || docId;
   document.getElementById("itemCategory").textContent = item.category || "-";
-  document.getElementById("foundLocation").textContent = item.foundLocation || "-";
-  document.getElementById("storageOffice").textContent = item.storageOffice || "-";
-  document.getElementById("itemFeatures").textContent = item.features || "無";
+  document.getElementById("foundLocation").textContent = item.location || item.foundLocation || "-";
+  document.getElementById("storageOffice").textContent = item.storagePoint || item.storageOffice || "-";
+  document.getElementById("itemFeatures").textContent = item.description || item.features || "無";
 
   let formattedDate = "-";
-  if (item.postDate) {
-    formattedDate = typeof item.postDate.toDate === "function"
-      ? item.postDate.toDate().toLocaleDateString("zh-TW")
-      : item.postDate;
+  const rawDate = item.date || item.postDate;
+  if (rawDate) {
+    formattedDate = typeof rawDate.toDate === "function"
+      ? rawDate.toDate().toLocaleDateString("zh-TW")
+      : rawDate;
   }
   document.getElementById("postDate").textContent = formattedDate;
 
@@ -133,7 +135,10 @@ claimForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  const uid = currentUser ? currentUser.uid : "test_user_001";
+  // 統一轉成學號前綴（例如 B1344021），讓個人專區能正確查詢到認領紀錄
+  const userId = currentUser
+    ? (currentUser.email ? currentUser.email.split("@")[0].toUpperCase() : currentUser.uid)
+    : "test_user_001";
   const email = currentUser ? currentUser.email : "test@campusfind.edu.tw";
 
   submitBtn.disabled = true;
@@ -149,16 +154,16 @@ claimForm.addEventListener("submit", async (e) => {
         throw new Error("NOT_FOUND");
       }
 
-      const latestStatus = latestItemSnap.data().status;
-      if (latestStatus !== STATUS_AWAITING) {
+      const latestData = latestItemSnap.data();
+      if (latestData.status !== STATUS_AWAITING) {
         throw new Error("ALREADY_LOCKED");
       }
 
       transaction.set(newClaimRef, {
         requestId: newClaimRef.id,
         itemId: itemDocId,
-        itemName: latestItemSnap.data().name || "",
-        userId: uid,
+        itemName: latestData.itemName || latestData.name || "",
+        userId: userId,
         applicantEmail: email,
         proofDesc: proofDesc,
         pickupSlot: pickupSlot || "",
