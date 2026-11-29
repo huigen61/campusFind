@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>個人專區 - 校園失物招領系統</title>
+  <style>
+    body { margin: 0; font-family: "Microsoft JhengHei", sans-serif; background: #f1f5f9; color: #1e293b; }
+    .container { max-width: 960px; margin: 30px auto; padding: 0 20px; }
+    .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    h2 { margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+    th { background: #f8fafc; color: #475569; }
+    .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #e0f2fe; color: #0369a1; }
+  </style>
+</head>
+<body>
+
+  <!-- 載入你寫的共用導覽列 -->
+  <script type="module" src="navbar.js"></script>
+
+  <div class="container">
+    <!-- 區塊 1：我刊登的拾獲物品 -->
+    <div class="card">
+      <h2>📦 我刊登的拾獲物品 (foundItems)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>物品編號</th>
+            <th>物品名稱</th>
+            <th>分類</th>
+            <th>拾獲地點</th>
+            <th>保管據點</th>
+            <th>目前狀態</th>
+          </tr>
+        </thead>
+        <tbody id="my-found-list">
+          <tr><td colspan="6">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 區塊 2：我申請認領的紀錄 -->
+    <div class="card">
+      <h2>🙋‍♂️ 我的認領申請進度 (claimRequests)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>申請編號</th>
+            <th>特徵證明描述</th>
+            <th>審核狀態</th>
+          </tr>
+        </thead>
+        <tbody id="my-claim-list">
+          <tr><td colspan="3">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 區塊 3：我登記的遺失協尋 -->
+    <div class="card">
+      <h2>🔍 我的遺失物協尋 (lostReports)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>協尋編號</th>
+            <th>遺失物品</th>
+            <th>遺失地點</th>
+            <th>特徵描述</th>
+            <th>配對狀態</th>
+          </tr>
+        </thead>
+        <tbody id="my-lost-list">
+          <tr><td colspan="5">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    // 【重要】請替換成你們 Firebase 專案設定裡的 firebaseConfig
+    const firebaseConfig = {
+    apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
+    authDomain: "campusfind-9cc5e.firebaseapp.com",
+    projectId: "campusfind-9cc5e",
+    storageBucket: "campusfind-9cc5e.firebasestorage.app",
+    messagingSenderId: "795448627230",
+    appId: "1:795448627230:web:9b0cb57cd16c23b5dede0f"
+    };
+
+    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        alert("請先登入系統！");
+        window.location.href = "login.html";
+        return;
+      }
+
+      const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
+
+      // 1. 讀取「我刊登的拾獲物品」
+      const foundSnap = await getDocs(query(collection(db, "foundItems"), where("userId", "==", userId)));
+      const foundTbody = document.getElementById("my-found-list");
+      foundTbody.innerHTML = foundSnap.empty ? `<tr><td colspan="6">尚無刊登紀錄</td></tr>` : "";
+      foundSnap.forEach(doc => {
+        const d = doc.data();
+        foundTbody.innerHTML += `
+          <tr>
+            <td>${d.itemId || doc.id}</td>
+            <td>${d.name}</td>
+            <td>${d.category}</td>
+            <td>${d.foundLocation}</td>
+            <td>${d.storageOffice}</td>
+            <td><span class="badge">${d.status}</span></td>
+          </tr>`;
+      });
+
+      // 2. 讀取「我的認領申請」
+      const claimSnap = await getDocs(query(collection(db, "claimRequests"), where("userId", "==", userId)));
+      const claimTbody = document.getElementById("my-claim-list");
+      claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="3">尚無認領申請紀錄</td></tr>` : "";
+      claimSnap.forEach(doc => {
+        const d = doc.data();
+        claimTbody.innerHTML += `
+          <tr>
+            <td>${d.requestId || doc.id}</td>
+            <td>${d.proofDesc}</td>
+            <td><span class="badge">${d.reviewStatus}</span></td>
+          </tr>`;
+      });
+
+      // 3. 讀取「我的遺失協尋」
+      const lostSnap = await getDocs(query(collection(db, "lostReports"), where("userId", "==", userId)));
+      const lostTbody = document.getElementById("my-lost-list");
+      lostTbody.innerHTML = lostSnap.empty ? `<tr><td colspan="5">尚無協尋登記</td></tr>` : "";
+      lostSnap.forEach(doc => {
+        const d = doc.data();
+        lostTbody.innerHTML += `
+          <tr>
+            <td>${d.reportId || doc.id}</td>
+            <td>${d.name}</td>
+            <td>${d.lostLocation}</td>
+            <td>${d.featureDesc}</td>
+            <td><span class="badge">${d.status}</span></td>
+          </tr>`;
+      });
+    });
+  </script>
+</body>
+</html>
