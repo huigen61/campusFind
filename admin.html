@@ -1,0 +1,175 @@
+﻿
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusFind｜管理員審核</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Microsoft JhengHei", sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px;
+            background: #f4f6f9;
+            color: #222;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            margin-top: 0;
+            color: #1e3a8a;
+        }
+
+        h2 {
+            margin-top: 32px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e5e7eb;
+            color: #1e3a8a;
+        }
+
+        .subtitle {
+            color: #64748b;
+            margin-bottom: 24px;
+        }
+
+        .alert {
+            display: none;
+            padding: 12px;
+            margin-bottom: 16px;
+            border-radius: 8px;
+        }
+
+        #alertBox,
+        #loadingText {
+            text-align: center;
+        }
+
+        #claimList,
+        #notificationList,
+        #disposalList {
+            text-align: left;
+        }
+
+        .claim-card,
+        .record-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 18px;
+            margin-bottom: 16px;
+        }
+
+            .claim-card h3,
+            .record-card h3 {
+                margin-top: 0;
+            }
+
+        .info {
+            margin: 8px 0;
+            line-height: 1.7;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: #fef3c7;
+            color: #92400e;
+            font-size: 13px;
+        }
+
+        .section-description {
+            color: #64748b;
+            margin-bottom: 16px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-right: 8px;
+        }
+
+        .approve-btn {
+            background: #16a34a;
+            color: white;
+        }
+
+        .reject-btn {
+            background: #dc2626;
+            color: white;
+        }
+
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        #loadingText {
+            color: #64748b;
+        }
+    </style>
+</head>
+
+<body>
+    <script type="module" src="navbar.js"></script>
+    <div class="container">
+
+        <h1>校園失物招領系統｜管理員後台</h1>
+
+        <p class="subtitle">
+            管理認領申請、逾期提醒及報廢物品紀錄。
+        </p>
+
+        <div id="alertBox" class="alert"></div>
+
+        <!-- 認領申請審核 -->
+        <h2>一、認領申請審核</h2>
+
+        <div id="loadingText">
+            正在載入認領申請...
+        </div>
+
+        <div id="claimList"></div>
+
+        <!-- 23天提醒紀錄 -->
+        <h2>二、23天逾期提醒紀錄</h2>
+
+        <p class="section-description">
+            查看物品上架滿23天後建立的提醒紀錄。
+        </p>
+
+        <div id="notificationList">
+            正在載入提醒紀錄...
+        </div>
+
+        <!-- 30天報廢紀錄 -->
+        <h2>三、30天報廢物品紀錄</h2>
+
+        <p class="section-description">
+            查看物品上架滿30天後移轉至報廢清單的資料。
+        </p>
+
+        <div id="disposalList">
+            正在載入報廢紀錄...
+        </div>
+
+    </div>
+
+    <script type="module" src="./admin.js"></script>
+</body>
+</html>
