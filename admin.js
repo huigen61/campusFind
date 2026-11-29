@@ -1,0 +1,656 @@
+
+import { db, auth } from "./firebase.js";
+
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+import {
+    collection,
+    getDocs,
+    query,
+    where,
+    doc,
+    getDoc,
+    runTransaction,
+    serverTimestamp,
+    arrayUnion
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// 集合名稱
+const COLLECTION_CLAIMS = "claimRequests";
+const COLLECTION_ITEMS = "foundItems";
+const COLLECTION_USERS = "users";
+const COLLECTION_NOTIFICATIONS = "notifications";
+const COLLECTION_DISPOSAL = "disposalLists";
+
+// 物品狀態
+const STATUS_WAITING = "待認領";
+const STATUS_REVIEWING = "認領審核中";
+const STATUS_TO_PICKUP = "待領取";
+const STATUS_RECEIVED = "已領取";
+const STATUS_DISPOSED = "已報廢";
+
+// 頁面元素
+const alertBox = document.getElementById("alertBox");
+const loadingText = document.getElementById("loadingText");
+const claimList = document.getElementById("claimList");
+const notificationList = document.getElementById("notificationList");
+const disposalList = document.getElementById("disposalList");
+
+// 顯示提示訊息
+function showAlert(message, type = "error") {
+    alertBox.textContent = message;
+    alertBox.className = `alert alert-${type}`;
+    alertBox.style.display = "block";
+}
+
+// 隱藏部分電子郵件
+function maskEmail(email) {
+    if (!email || !email.includes("@")) {
+        return "未提供";
+    }
+
+    const parts = email.split("@");
+    return parts[0].substring(0, 4) + "****@" + parts[1];
+}
+
+// 建立資料文字
+function addInfo(card, label, value) {
+    const p = document.createElement("p");
+    p.className = "info";
+    p.textContent = label + "：" + (value || "未提供");
+    card.appendChild(p);
+}
+
+// 建立按鈕
+function addButton(card, text, className, callback) {
+    const button = document.createElement("button");
+
+    button.textContent = text;
+    button.className = className;
+
+    button.addEventListener("click", async () => {
+        if (!confirm(`確定要${text}嗎？`)) {
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
+            await callback();
+            await loadClaims();
+        } catch (error) {
+            console.error(error);
+            showAlert(error.message || "操作失敗，請稍後再試。");
+            button.disabled = false;
+        }
+    });
+
+    card.appendChild(button);
+}
+
+// 取得日期
+function getPostDate(value) {
+    if (!value) {
+        return null;
+    }
+
+    if (typeof value.toDate === "function") {
+        return value.toDate();
+    }
+
+    if (value instanceof Date) {
+        return value;
+    }
+
+    const date = new Date(value);
+
+    if (isNaN(date.getTime())) {
+        return null;
+    }
+
+    return date;
+}
+
+// 計算上架天數
+function getDaysSincePost(postDate) {
+    const date = getPostDate(postDate);
+
+    if (!date) {
+        return null;
+    }
+
+    const now = new Date();
+
+    return Math.floor(
+        (now.getTime() - date.getTime()) /
+        (1000 * 60 * 60 * 24)
+    );
+}
+
+// 建立報廢批次編號
+function getDisposalBatchId(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+
+    return `D${year}${month}-B01`;
+}
+
+// 日期格式：YYYY/MM/DD
+function formatDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}/${month}/${day}`;
+}
+
+// 顯示 Firestore 日期
+function formatTimestamp(value) {
+    const date = getPostDate(value);
+
+    if (!date) {
+        return "未提供";
+    }
+
+    return date.toLocaleString("zh-TW");
+}
+
+// 23天提醒及30天報廢處理
+async function checkOverdueItems() {
+    const itemsQuery = query(
+        collection(db, COLLECTION_ITEMS),
+        where("status", "==", STATUS_WAITING)
+    );
+
+    const snapshot = await getDocs(itemsQuery);
+
+    const today = new Date();
+
+    for (const itemDoc of snapshot.docs) {
+        const item = itemDoc.data();
+        const itemId = itemDoc.id;
+
+        if (!item.postDate) {
+            continue;
+        }
+
+        const days = getDaysSincePost(item.postDate);
+
+        if (days === null || days < 0) {
+            continue;
+        }
+
+        const itemRef = doc(db, COLLECTION_ITEMS, itemId);
+
+        // 上架滿23天，建立提醒
+        if (days >= 23 && item.userId) {
+            const noticeId = itemId + "_23day";
+
+            const noticeRef = doc(
+                db,
+                COLLECTION_NOTIFICATIONS,
+                noticeId
+            );
+
+            await runTransaction(db, async (transaction) => {
+                const noticeSnap = await transaction.get(noticeRef);
+                const currentItem = await transaction.get(itemRef);
+
+                if (
+                    !noticeSnap.exists() &&
+                    currentItem.exists() &&
+                    currentItem.data().status === STATUS_WAITING
+                ) {
+                    transaction.set(noticeRef, {
+                        notificationId: noticeId,
+                        userId: item.userId,
+                        content: `物品「${item.name || "拾獲物品"}」已上架23天，請留意後續處理。`,
+                        type: "逾期提醒",
+                        isRead: false,
+                        sentTime: serverTimestamp()
+                    });
+                }
+            });
+        }
+
+        // 上架滿30天，加入報廢批次
+        if (days >= 30) {
+            const batchId = getDisposalBatchId(today);
+
+            const disposalRef = doc(
+                db,
+                COLLECTION_DISPOSAL,
+                batchId
+            );
+
+            await runTransaction(db, async (transaction) => {
+                const currentItem = await transaction.get(itemRef);
+                const batchSnap = await transaction.get(disposalRef);
+
+                if (
+                    !currentItem.exists() ||
+                    currentItem.data().status !== STATUS_WAITING
+                ) {
+                    return;
+                }
+
+                const latestItem = currentItem.data();
+
+                // 報廢物品資料
+                const disposalItem = {
+                    itemId: itemId,
+                    itemName: latestItem.name || "",
+                    category: latestItem.category || "",
+                    features: latestItem.features || "",
+                    foundLocation: latestItem.foundLocation || "",
+                    storageOffice: latestItem.storageOffice || "",
+                    postDate: latestItem.postDate,
+                    status: STATUS_DISPOSED
+                };
+
+                if (batchSnap.exists()) {
+                    // 已有批次：將物品加入原本批次
+                    transaction.update(disposalRef, {
+                        items: arrayUnion(disposalItem)
+                    });
+                } else {
+                    // 沒有批次：建立新批次
+                    const scheduledDate = new Date(today);
+                    scheduledDate.setDate(
+                        scheduledDate.getDate() + 7
+                    );
+
+                    transaction.set(disposalRef, {
+                        batchNo: batchId,
+                        createDate: formatDate(today),
+                        scheduledDate: formatDate(scheduledDate),
+                        items: [disposalItem]
+                    });
+                }
+
+                // 將原物品改為已報廢
+                transaction.update(itemRef, {
+                    status: STATUS_DISPOSED,
+                    disposedAt: serverTimestamp()
+                });
+            });
+        }
+    }
+}
+
+// 更新認領申請及物品狀態
+async function updateClaim(claimDocId, action) {
+    const claimRef = doc(db, COLLECTION_CLAIMS, claimDocId);
+
+    await runTransaction(db, async (transaction) => {
+        const claimSnap = await transaction.get(claimRef);
+
+        if (!claimSnap.exists()) {
+            throw new Error("找不到認領申請資料。");
+        }
+
+        const claim = claimSnap.data();
+
+        if (!claim.itemId) {
+            throw new Error("認領申請缺少 itemId，無法更新物品。");
+        }
+
+        const itemRef = doc(db, COLLECTION_ITEMS, claim.itemId);
+        const itemSnap = await transaction.get(itemRef);
+
+        if (!itemSnap.exists()) {
+            throw new Error("找不到對應的拾獲物品。");
+        }
+
+        const item = itemSnap.data();
+
+        // 核准或駁回
+        if (action === "approve" || action === "reject") {
+            if (claim.reviewStatus !== "Pending") {
+                throw new Error("此申請已經審核，無法重複操作。");
+            }
+
+            if (item.status !== STATUS_REVIEWING) {
+                throw new Error("物品目前狀態不允許審核，請重新確認。");
+            }
+
+            if (action === "approve") {
+                transaction.update(claimRef, {
+                    reviewStatus: "Approved",
+                    approvedAt: serverTimestamp()
+                });
+
+                transaction.update(itemRef, {
+                    status: STATUS_TO_PICKUP,
+                    approvedAt: serverTimestamp()
+                });
+            } else {
+                transaction.update(claimRef, {
+                    reviewStatus: "Rejected"
+                });
+
+                transaction.update(itemRef, {
+                    status: STATUS_WAITING
+                });
+            }
+        }
+
+        // 現場領取完成
+        if (action === "complete") {
+            if (claim.reviewStatus !== "Approved") {
+                throw new Error("只有已核准的申請才能完成領取。");
+            }
+
+            if (item.status !== STATUS_TO_PICKUP) {
+                throw new Error("物品目前不是待領取狀態。");
+            }
+
+            transaction.update(claimRef, {
+                reviewStatus: "Completed"
+            });
+
+            transaction.update(itemRef, {
+                status: STATUS_RECEIVED
+            });
+        }
+    });
+
+    const messages = {
+        approve: "認領申請已核准，物品已改為待領取。",
+        reject: "認領申請已駁回，物品已恢復待認領。",
+        complete: "現場領取完成，物品已改為已領取。"
+    };
+
+    showAlert(messages[action], "success");
+}
+
+// 載入待審核及待領取申請
+async function loadClaims() {
+    try {
+        loadingText.style.display = "block";
+        claimList.innerHTML = "";
+
+        console.log("開始讀取認領申請");
+
+        const q = query(
+            collection(db, COLLECTION_CLAIMS),
+            where("reviewStatus", "in", ["Pending", "Approved"])
+        );
+
+        const snapshot = await getDocs(q);
+
+        console.log("認領申請讀取完成，共", snapshot.size, "筆");
+
+        loadingText.style.display = "none";
+
+        if (snapshot.empty) {
+            claimList.textContent = "目前沒有待審核或待領取的申請。";
+            return;
+        }
+
+        for (const docSnap of snapshot.docs) {
+            const claim = docSnap.data();
+
+            let userData = {};
+            let itemData = {};
+
+            // 讀取申請者資料
+            if (claim.userId) {
+                const userSnap = await getDoc(
+                    doc(db, COLLECTION_USERS, claim.userId)
+                );
+
+                if (userSnap.exists()) {
+                    userData = userSnap.data();
+                }
+            }
+
+            // 讀取拾獲物品資料
+            if (claim.itemId) {
+                const itemSnap = await getDoc(
+                    doc(db, COLLECTION_ITEMS, claim.itemId)
+                );
+
+                if (itemSnap.exists()) {
+                    itemData = itemSnap.data();
+                }
+            }
+
+            // 建立申請卡片
+            const card = document.createElement("div");
+            card.className = "claim-card";
+
+            const title = document.createElement("h3");
+            title.textContent =
+                itemData.name || claim.itemName || "未命名物品";
+
+            card.appendChild(title);
+
+            // 顯示申請資料
+            addInfo(card, "申請編號", claim.requestId || docSnap.id);
+            addInfo(card, "學號", claim.userId);
+            addInfo(card, "姓名", userData.name);
+
+            addInfo(
+                card,
+                "電子郵件",
+                maskEmail(userData.email || claim.applicantEmail)
+            );
+
+            addInfo(card, "認領證明", claim.proofDesc);
+            addInfo(card, "預約時段", claim.pickupSlot);
+
+            // 顯示目前狀態
+            const status = document.createElement("span");
+            status.className = "status";
+
+            if (claim.reviewStatus === "Pending") {
+                status.textContent = "待審核";
+            } else {
+                status.textContent = "已核准，等待領取";
+            }
+
+            card.appendChild(status);
+
+            // 待審核：核准或駁回
+            if (claim.reviewStatus === "Pending") {
+                addButton(card, "核准認領", "approve-btn", () =>
+                    updateClaim(docSnap.id, "approve")
+                );
+
+                addButton(card, "駁回申請", "reject-btn", () =>
+                    updateClaim(docSnap.id, "reject")
+                );
+            }
+
+            // 已核准：現場領取完成
+            if (claim.reviewStatus === "Approved") {
+                addButton(card, "現場領取完成", "approve-btn", () =>
+                    updateClaim(docSnap.id, "complete")
+                );
+            }
+
+            claimList.appendChild(card);
+        }
+
+    } catch (error) {
+        console.error("讀取認領申請失敗：", error);
+        loadingText.style.display = "none";
+        claimList.textContent = "讀取認領申請失敗：" + error.message;
+    }
+}
+
+// 載入23天提醒紀錄
+async function loadNotifications() {
+    try {
+        notificationList.textContent = "正在載入提醒紀錄...";
+
+        console.log("開始讀取 notifications");
+
+        const snapshot = await getDocs(
+            collection(db, COLLECTION_NOTIFICATIONS)
+        );
+
+        console.log("提醒紀錄讀取完成，共", snapshot.size, "筆");
+
+        notificationList.innerHTML = "";
+
+        if (snapshot.empty) {
+            notificationList.textContent = "目前沒有提醒紀錄。";
+            return;
+        }
+
+        const records = snapshot.docs.sort((a, b) => {
+            const timeA = a.data().sentTime?.toMillis?.() || 0;
+            const timeB = b.data().sentTime?.toMillis?.() || 0;
+            return timeB - timeA;
+        });
+
+        for (const docSnap of records) {
+            const notice = docSnap.data();
+
+            const card = document.createElement("div");
+            card.className = "record-card";
+
+            const title = document.createElement("h3");
+            title.textContent = notice.type || "提醒通知";
+            card.appendChild(title);
+
+            addInfo(card, "通知編號", notice.notificationId || docSnap.id);
+            addInfo(card, "通知對象", notice.userId);
+            addInfo(card, "提醒內容", notice.content);
+            addInfo(card, "讀取狀態", notice.isRead ? "已讀" : "未讀");
+            addInfo(card, "建立時間", formatTimestamp(notice.sentTime));
+
+            notificationList.appendChild(card);
+        }
+
+    } catch (error) {
+        console.error("讀取提醒紀錄失敗：", error);
+        notificationList.textContent =
+            "讀取提醒紀錄失敗：" + error.message;
+    }
+}
+
+// 載入30天報廢紀錄
+async function loadDisposalRecords() {
+    try {
+        disposalList.textContent = "正在載入報廢紀錄...";
+
+        console.log("開始讀取 disposalLists");
+
+        const snapshot = await getDocs(
+            collection(db, COLLECTION_DISPOSAL)
+        );
+
+        console.log("報廢紀錄讀取完成，共", snapshot.size, "個批次");
+
+        disposalList.innerHTML = "";
+
+        if (snapshot.empty) {
+            disposalList.textContent = "目前沒有報廢紀錄。";
+            return;
+        }
+
+        for (const batchDoc of snapshot.docs) {
+            const batch = batchDoc.data();
+
+            const card = document.createElement("div");
+            card.className = "record-card";
+
+            const title = document.createElement("h3");
+            title.textContent = `報廢批次：${batch.batchNo || batchDoc.id}`;
+            card.appendChild(title);
+
+            addInfo(card, "批次編號", batch.batchNo || batchDoc.id);
+            addInfo(card, "建立日期", batch.createDate);
+            addInfo(card, "預計處理日期", batch.scheduledDate);
+
+            const items = Array.isArray(batch.items) ? batch.items : [];
+
+            addInfo(card, "報廢物品數量", items.length);
+
+            if (items.length === 0) {
+                addInfo(card, "物品資料", "此批次目前沒有物品。");
+            } else {
+                for (const item of items) {
+                    const itemCard = document.createElement("div");
+                    itemCard.className = "record-card";
+
+                    const itemTitle = document.createElement("h4");
+                    itemTitle.textContent = item.itemName || "未命名物品";
+                    itemCard.appendChild(itemTitle);
+
+                    addInfo(itemCard, "物品編號", item.itemId);
+                    addInfo(itemCard, "物品類別", item.category);
+                    addInfo(itemCard, "拾獲地點", item.foundLocation);
+                    addInfo(itemCard, "存放單位", item.storageOffice);
+                    addInfo(itemCard, "上架日期", formatTimestamp(item.postDate));
+                    addInfo(itemCard, "目前狀態", item.status);
+
+                    card.appendChild(itemCard);
+                }
+            }
+
+            disposalList.appendChild(card);
+        }
+
+    } catch (error) {
+        console.error("讀取報廢紀錄失敗：", error);
+        disposalList.textContent =
+            "讀取報廢紀錄失敗：" + error.message;
+    }
+}
+
+// 檢查目前登入者是否為管理員
+onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+        alert("請先登入管理員帳號！");
+        loadingText.textContent = "請先登入管理員帳號。";
+        return;
+    }
+
+    try {
+        const userRef = doc(db, COLLECTION_USERS, "ADMIN001");
+        const userSnap = await getDoc(userRef);
+
+        if (
+            !userSnap.exists() ||
+            userSnap.data().role !== "管理員" ||
+            userSnap.data().email !== user.email
+        ) {
+            alert("您沒有管理員權限！");
+            loadingText.textContent = "您沒有管理員權限。";
+            return;
+        }
+
+        console.log("管理員驗證成功");
+
+        // 檢查逾期物品
+        console.log("開始檢查逾期物品");
+        await checkOverdueItems();
+        console.log("逾期物品檢查完成");
+
+        // 三個區塊分開載入
+        // 一個區塊讀取失敗，不會阻止其他區塊開始讀取
+        console.log("開始載入認領申請");
+        loadClaims();
+
+        console.log("開始載入提醒紀錄");
+        loadNotifications();
+
+        console.log("開始載入報廢紀錄");
+        loadDisposalRecords();
+
+    } catch (error) {
+        console.error("管理員後台載入錯誤：", error);
+
+        loadingText.textContent = "系統載入失敗。";
+        showAlert(
+            "管理員驗證或逾期檢查失敗：" +
+            (error.message || "請查看 Console 錯誤訊息。")
+        );
+    }
+});
