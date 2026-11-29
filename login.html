@@ -12,6 +12,7 @@
     input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
     button { width: 100%; padding: 10px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 8px; }
     button:hover { background: #1d4ed8; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
     .toggle-link { text-align: center; margin-top: 16px; font-size: 13px; color: #2563eb; cursor: pointer; }
   </style>
 </head>
@@ -20,36 +21,39 @@
   <div class="auth-box">
     <h2 id="form-title">系統登入</h2>
 
-    <!-- 註冊時才顯示的欄位：學號與姓名 -->
-    <div id="register-fields" style="display: none;">
-      <div class="form-group">
-        <label>學號 / 教職員編號</label>
-        <input type="text" id="user-id" placeholder="例如：B1344025">
+    <form id="auth-form">
+      <!-- 註冊時才顯示的欄位：學號與姓名 -->
+      <div id="register-fields" style="display: none;">
+        <div class="form-group">
+          <label>學號 / 教職員編號</label>
+          <input type="text" id="user-id" placeholder="例如：B1344025">
+        </div>
+        <div class="form-group">
+          <label>真實姓名</label>
+          <input type="text" id="user-name" placeholder="請輸入姓名">
+        </div>
       </div>
+
       <div class="form-group">
-        <label>真實姓名</label>
-        <input type="text" id="user-name" placeholder="請輸入姓名">
+        <label>學校 Email</label>
+        <input type="email" id="user-email" placeholder="例如：B1344025@cgu.edu.tw" required>
       </div>
-    </div>
 
-    <div class="form-group">
-      <label>學校 Email</label>
-      <input type="email" id="user-email" placeholder="例如：B1344025@cgu.edu.tw">
-    </div>
+      <div class="form-group">
+        <label>密碼（至少 6 位數）</label>
+        <input type="password" id="user-password" placeholder="請輸入密碼" required>
+      </div>
 
-    <div class="form-group">
-      <label>密碼（至少 6 位數）</label>
-      <input type="password" id="user-password" placeholder="請輸入密碼">
-    </div>
+      <button type="submit" id="submit-btn">登入</button>
+    </form>
 
-    <button id="submit-btn">登入</button>
     <div class="toggle-link" id="toggle-mode">還沒有帳號？點此註冊</div>
   </div>
 
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { getFirestore, doc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyA0X1Sxm127Ur27JhcjAoDQR37RReS_APQ",
@@ -66,10 +70,25 @@
 
     let isRegisterMode = false;
 
+    const authForm = document.getElementById("auth-form");
     const formTitle = document.getElementById("form-title");
     const registerFields = document.getElementById("register-fields");
     const submitBtn = document.getElementById("submit-btn");
     const toggleMode = document.getElementById("toggle-mode");
+
+    // 常見 Firebase 錯誤代碼轉中文
+    function getFriendlyErrorMessage(errorCode) {
+      const errorMap = {
+        "auth/invalid-credential": "Email 或密碼錯誤，請重新確認。",
+        "auth/user-not-found": "找不到此帳號，請確認 Email 或先註冊。",
+        "auth/wrong-password": "密碼錯誤，請再試一次。",
+        "auth/email-already-in-use": "這個 Email 已經註冊過了，請直接登入。",
+        "auth/weak-password": "密碼強度不足，請輸入至少 6 位數。",
+        "auth/invalid-email": "Email 格式不正確。",
+        "auth/too-many-requests": "嘗試次數過多，請稍後再試。"
+      };
+      return errorMap[errorCode] || `發生錯誤（${errorCode}），請稍後再試。`;
+    }
 
     // 切換「登入」與「註冊」模式
     toggleMode.addEventListener("click", () => {
@@ -80,8 +99,10 @@
       toggleMode.textContent = isRegisterMode ? "已有帳號？返回登入" : "還沒有帳號？點此註冊";
     });
 
-    // 送出表單
-    submitBtn.addEventListener("click", async () => {
+    // 送出表單（支援點擊按鈕與按 Enter）
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
       const email = document.getElementById("user-email").value.trim();
       const password = document.getElementById("user-password").value;
 
@@ -89,6 +110,11 @@
         alert("請填寫 Email 與密碼！");
         return;
       }
+
+      // 鎖定按鈕防止連點
+      submitBtn.disabled = true;
+      const originalText = submitBtn.textContent;
+      submitBtn.textContent = "處理中...";
 
       try {
         if (isRegisterMode) {
@@ -100,20 +126,29 @@
             return;
           }
 
-          // 1. 建立 Firebase Auth 帳號
-          await createUserWithEmailAndPassword(auth, email, password);
+          // 1. 先檢查學號是否已被註冊，避免覆蓋既有資料
+          const userDocRef = doc(db, "users", userId);
+          const existingDoc = await getDoc(userDocRef);
+          if (existingDoc.exists()) {
+            alert("此學號／教職員編號已被註冊，請確認後再試！");
+            return;
+          }
+
+          // 2. 建立 Firebase Auth 帳號
+          const userCredential = await createUserWithEmailAndPassword(auth, email, password);
 
           const newUserData = {
+            uid: userCredential.user.uid,
             userId: userId,
             name: name,
             email: email,
             role: "一般師生"
           };
 
-          // 2. 寫入 Firestore 的 users 集合（以學號作為文件 ID，對齊現有資料庫格式）
-          await setDoc(doc(db, "users", userId), newUserData);
+          // 3. 寫入 Firestore 的 users 集合
+          await setDoc(userDocRef, newUserData);
 
-          // 3. 儲存目前登入者資訊
+          // 4. 儲存目前登入者資訊
           localStorage.setItem("currentUser", JSON.stringify(newUserData));
 
           alert("註冊成功！");
@@ -121,7 +156,7 @@
           // 1. 執行 Firebase Auth 登入
           await signInWithEmailAndPassword(auth, email, password);
 
-          // 2. 用 Email 從 users 集合查詢該使用者的完整資料與角色（一般師生 / 管理員）
+          // 2. 用 Email 從 users 集合查詢該使用者的完整資料與角色
           const q = query(collection(db, "users"), where("email", "==", email));
           const querySnapshot = await getDocs(q);
 
@@ -130,7 +165,7 @@
             userData = docSnap.data();
           });
 
-          // 3. 儲存目前登入者資訊，方便其他頁面判斷是否為管理員
+          // 3. 儲存目前登入者資訊
           localStorage.setItem("currentUser", JSON.stringify(userData));
 
           alert(`登入成功！歡迎 ${userData.name || email}（身分：${userData.role}）`);
@@ -140,7 +175,11 @@
         window.location.href = "profile.html";
 
       } catch (error) {
-        alert("操作失敗：" + error.message);
+        alert(getFriendlyErrorMessage(error.code));
+      } finally {
+        // 恢復按鈕狀態
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
       }
     });
   </script>
