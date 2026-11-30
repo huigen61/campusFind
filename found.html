@@ -93,7 +93,7 @@
             <label>物品類別</label>
             <select id="item-category" required>
                 <option value="">請選擇類別</option>
-                <option value="證件">證件</option>
+                <option value="貴重物品">貴重物品</option>
                 <option value="3C產品">3C產品</option>
                 <option value="生活用品">生活用品</option>
                 <option value="衣物">衣物</option>
@@ -146,7 +146,6 @@
     const foundDateInput = document.getElementById("found-date");
     const dateHint = document.getElementById("date-hint");
 
-    // 取得當地今天日期（格式：YYYY-MM-DD）
     function getTodayDateString() {
         const now = new Date();
         const yyyy = now.getFullYear();
@@ -155,7 +154,6 @@
         return `${yyyy}-${mm}-${dd}`;
     }
 
-    // 初始化日期上限與預設值
     function initDateLimit() {
         const todayStr = getTodayDateString();
         foundDateInput.setAttribute("max", todayStr);
@@ -166,7 +164,6 @@
 
     initDateLimit();
 
-    // 防止使用者透過點選或鍵盤輸入未來日期
     function validateDateInput() {
         const todayStr = getTodayDateString();
         foundDateInput.max = todayStr;
@@ -217,7 +214,7 @@
                 date: date,
                 description: description,
                 storagePoint: storagePoint,
-                status: category === "證件" ? "待個資遮蔽審核" : "待認領",
+                status: "待認領",
                 createdAt: serverTimestamp()
             });
 
