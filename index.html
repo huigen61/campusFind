@@ -66,18 +66,6 @@
             vertical-align: middle;
         }
 
-        .item-image {
-            display: block;
-            width: 100%;
-            max-width: 320px;
-            max-height: 220px;
-            object-fit: cover;
-            border-radius: 8px;
-            margin: 12px 0;
-            border: 1px solid #e2e8f0;
-            background: #f8fafc;
-        }
-
         .item p {
             color: #475569;
             line-height: 1.7;
@@ -146,7 +134,7 @@
 </div>
 
 <script type="module">
-    import { db, auth } from "./firebase.js";
+    import { db } from "./firebase.js";
 
     import {
         collection,
@@ -183,7 +171,7 @@
 
     }, (error) => {
         console.error("讀取失敗：", error);
-        itemList.textContent = "資料讀取失敗，請檢查 Firebase 設定或權限規則。";
+        itemList.textContent = "資料讀取失敗，請檢查 Firebase 設定。";
     });
 
     function renderItems() {
@@ -227,17 +215,6 @@
                 title.appendChild(badge);
             }
 
-            card.appendChild(title);
-
-            if (item.imageUrl) {
-                const img = document.createElement("img");
-                img.className = "item-image";
-                img.src = item.imageUrl;
-                img.alt = item.itemName || "拾獲物品圖片";
-                img.loading = "lazy";
-                card.appendChild(img);
-            }
-
             const details = [
                 ["類別", item.category],
                 ["拾獲地點", item.location],
@@ -247,6 +224,8 @@
                 ["狀態", item.status]
             ];
 
+            card.appendChild(title);
+
             details.forEach(([label, value]) => {
                 const p = document.createElement("p");
                 p.textContent = label + "：" + (value || "無");
@@ -254,9 +233,7 @@
             });
 
             const claimLink = document.createElement("a");
-            const targetUrl = `claim.html?id=${encodeURIComponent(item.id)}`;
-            claimLink.href = targetUrl;
-
+            claimLink.href = `claim.html?id=${item.id}`;
             if (item.status === "已領回") {
                 claimLink.className = "claim-btn disabled";
                 claimLink.textContent = "已領回結案";
@@ -267,19 +244,6 @@
                 claimLink.className = "claim-btn";
                 claimLink.textContent = "我要認領";
             }
-
-            claimLink.addEventListener("click", (e) => {
-                if (item.status === "已領回") {
-                    e.preventDefault();
-                    return;
-                }
-                if (!auth.currentUser) {
-                    e.preventDefault();
-                    alert("請先登入系統後再提出認領申請！");
-                    window.location.href = `login.html?redirect=${encodeURIComponent(targetUrl)}`;
-                }
-            });
-
             card.appendChild(claimLink);
 
             itemList.appendChild(card);
