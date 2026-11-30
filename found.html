@@ -47,12 +47,17 @@
             font-size: 14px;
         }
 
+        input[type="file"] {
+            padding: 8px;
+            background: #f8fafc;
+        }
+
         textarea {
             height: 100px;
             resize: vertical;
         }
 
-        .date-hint, .category-hint {
+        .date-hint, .category-hint, .image-hint {
             margin-top: 6px;
             font-size: 12px;
             color: #64748b;
@@ -61,6 +66,31 @@
         .category-hint.valuable {
             color: #991b1b;
             font-weight: bold;
+        }
+
+        .image-error {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #dc2626;
+            font-weight: bold;
+            display: none;
+        }
+
+        .image-preview-box {
+            margin-top: 10px;
+            display: none;
+            text-align: center;
+            border: 1px dashed #cbd5e1;
+            border-radius: 8px;
+            padding: 10px;
+            background: #f8fafc;
+        }
+
+        .image-preview-box img {
+            max-width: 100%;
+            max-height: 240px;
+            border-radius: 6px;
+            object-fit: contain;
         }
 
         button {
@@ -74,8 +104,13 @@
             cursor: pointer;
         }
 
-        button:hover {
+        button:hover:not(:disabled) {
             background: #1d4ed8;
+        }
+
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
         }
     </style>
 </head>
@@ -121,6 +156,21 @@
         </div>
 
         <div class="form-group">
+            <label for="item-image">拾獲物品圖片（必填）</label>
+            <input
+                type="file"
+                id="item-image"
+                accept="image/jpeg,image/png,image/webp"
+                required
+            >
+            <div class="image-hint" id="image-hint">※ 必須上傳圖片，僅支援 JPG、PNG、WEBP 格式，檔案大小上限 5 MB。</div>
+            <div class="image-error" id="image-error"></div>
+            <div class="image-preview-box" id="image-preview-box">
+                <img id="image-preview" alt="圖片預覽">
+            </div>
+        </div>
+
+        <div class="form-group">
             <label>物品描述</label>
             <textarea id="item-description"
                       placeholder="請描述物品外觀或特徵"></textarea>
@@ -136,7 +186,7 @@
             </select>
         </div>
 
-        <button type="submit">刊登拾獲物</button>
+        <button type="submit" id="submit-btn">刊登拾獲物</button>
 
     </form>
 
@@ -148,14 +198,30 @@
         addDoc,
         serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import {
+        getStorage,
+        ref,
+        uploadBytes,
+        getDownloadURL
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
+
+    const storage = getStorage(auth.app);
 
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
+    const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB（若要改成 2 MB 可改為 2 * 1024 * 1024）
+    const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+    const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 
     const foundForm = document.getElementById("found-form");
+    const submitBtn = document.getElementById("submit-btn");
     const itemCategorySelect = document.getElementById("item-category");
     const categoryHint = document.getElementById("category-hint");
     const foundDateInput = document.getElementById("found-date");
     const dateHint = document.getElementById("date-hint");
+    const itemImageInput = document.getElementById("item-image");
+    const imageError = document.getElementById("image-error");
+    const imagePreviewBox = document.getElementById("image-preview-box");
+    const imagePreview = document.getElementById("image-preview");
 
     function updateCategoryHint() {
         const selected = itemCategorySelect.value;
@@ -200,58 +266,73 @@
     foundDateInput.addEventListener("input", validateDateInput);
     foundDateInput.addEventListener("change", validateDateInput);
 
+    function showImageError(message) {
+        imageError.textContent = message;
+        imageError.style.display = "block";
+        imagePreviewBox.style.display = "none";
+        imagePreview.removeAttribute("src");
+    }
+
+    function clearImageError() {
+        imageError.textContent = "";
+        imageError.style.display = "none";
+    }
+
+    function resetImagePreview() {
+        clearImageError();
+        itemImageInput.value = "";
+        imagePreviewBox.style.display = "none";
+        imagePreview.removeAttribute("src");
+    }
+
+    function validateImageFile(file) {
+        if (!file) {
+            return "請務必上傳拾獲物品的圖片！";
+        }
+
+        const lowerName = file.name.toLowerCase();
+        const validExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+        const validMime = ALLOWED_MIME_TYPES.includes(file.type);
+
+        if (!validMime || !validExt) {
+            return "圖片格式不符！僅支援 JPG、PNG 或 WEBP 格式。";
+        }
+
+        if (file.size > MAX_IMAGE_SIZE_BYTES) {
+            const maxMb = (MAX_IMAGE_SIZE_BYTES / (1024 * 1024)).toFixed(0);
+            const actualMb = (file.size / (1024 * 1024)).toFixed(2);
+            return `圖片大小為 ${actualMb} MB，超過上限 ${maxMb} MB，請選擇較小的圖片。`;
+        }
+
+        return "";
+    }
+
+    itemImageInput.addEventListener("change", () => {
+        const file = itemImageInput.files && itemImageInput.files[0];
+        if (!file) {
+            resetImagePreview();
+            return;
+        }
+
+        const errorMsg = validateImageFile(file);
+        if (errorMsg) {
+            itemImageInput.value = "";
+            showImageError(errorMsg);
+            return;
+        }
+
+        clearImageError();
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            imagePreview.src = event.target.result;
+            imagePreviewBox.style.display = "block";
+        };
+        reader.readAsDataURL(file);
+    });
+
     foundForm.addEventListener("submit", async (e) => {
         e.preventDefault();
 
         const user = auth.currentUser;
         if (!user) {
-            alert("請先登入系統再進行刊登！");
-            window.location.href = "login.html";
-            return;
-        }
-
-        const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
-
-        const itemName = document.getElementById("item-name").value.trim();
-        const category = itemCategorySelect.value;
-        const location = document.getElementById("found-location").value.trim();
-        const date = foundDateInput.value;
-        const description = document.getElementById("item-description").value.trim();
-        const storagePoint = document.getElementById("storage-point").value;
-
-        const currentToday = getTodayDateString();
-        if (!date || date > currentToday) {
-            alert(`拾獲日期不可晚於今天（${currentToday}），請重新選擇！`);
-            foundDateInput.max = currentToday;
-            foundDateInput.value = currentToday;
-            foundDateInput.focus();
-            return;
-        }
-
-        try {
-            await addDoc(collection(db, "foundItems"), {
-                userId: userId,
-                itemName: itemName,
-                category: category,
-                location: location,
-                date: date,
-                description: description,
-                storagePoint: storagePoint,
-                status: "待認領",
-                createdAt: serverTimestamp()
-            });
-
-            alert("拾獲物刊登成功！");
-
-            foundForm.reset();
-            initDateLimit();
-            updateCategoryHint();
-
-        } catch (error) {
-            console.error("新增失敗：", error);
-            alert("刊登失敗，請稍後再試！");
-        }
-    });
-</script>
-</body>
-</html>
+            alert("請先登入系統再
