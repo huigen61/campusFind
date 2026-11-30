@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CampusFind｜物品詳細與認領申請</title>
   <style>
-- { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
     body { margin: 0; background: #f4f6f9; color: #222; padding: 24px; }
     .container { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
     .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -51,7 +51,7 @@
       <h1 id="itemName">物品名稱</h1>
       <div>
         <span id="statusBadge" class="badge">狀態</span>
-        <span id="valuableBadge" class="badge badge-valuable" style="display: none;">貴重物品（需預約親領）</span>
+        <span id="valuableBadge" class="badge badge-valuable" style="display: none;">貴重物品（需提出申請並預約親領）</span>
       </div>
 
       <img id="itemPhoto" class="item-photo" alt="拾獲物品照片" />
@@ -67,9 +67,9 @@
     </div>
 
     <div id="claimSection" class="form-section" style="display: none;">
-      <h2>我要認領申請</h2>
+      <h2>貴重物品認領申請</h2>
       <div id="valuableNotice" class="valuable-notice">
-        此物品屬於「貴重物品」，請填寫證明特徵描述與預約親領時段，經管理員審核通過後再前往領取。
+        此物品屬於「貴重物品」（錢包、3C產品、證件），請填寫證明特徵描述與預約親領時段，提出申請並經管理員審核通過後再前往領取。
       </div>
       <form id="claimForm">
         <div class="form-group">
@@ -83,10 +83,10 @@
             預約親領時段 <span id="pickupRequiredStar" class="required" style="display: none;">*</span>
           </label>
           <input type="text" id="pickupSlot" placeholder="例如：2026-11-28 12:10-13:00" />
-          <div id="pickupHint" class="hint">一般物品可選填；貴重物品為必填。</div>
+          <div id="pickupHint" class="hint">貴重物品為必填，請填寫預計前往領取的時段。</div>
         </div>
 
-        <button type="submit" id="submitBtn">送出認領申請</button>
+        <button type="submit" id="submitBtn">送出貴重物品認領申請</button>
       </form>
     </div>
   </div>
