@@ -60,28 +60,9 @@
             margin: 6px 0;
         }
 
-        .tag-valuable {
-            display: inline-block;
-            background: #fee2e2;
-            color: #991b1b;
-            font-size: 12px;
+        .status {
+            color: #16a34a;
             font-weight: bold;
-            padding: 2px 8px;
-            border-radius: 999px;
-            margin-left: 8px;
-            vertical-align: middle;
-        }
-
-        .tag-normal {
-            display: inline-block;
-            background: #e0f2fe;
-            color: #075985;
-            font-size: 12px;
-            font-weight: bold;
-            padding: 2px 8px;
-            border-radius: 999px;
-            margin-left: 8px;
-            vertical-align: middle;
         }
 
         .claim-btn {
@@ -99,14 +80,6 @@
 
         .claim-btn:hover {
             background-color: #1d4ed8;
-        }
-
-        .claim-btn.general-btn {
-            background-color: #0f766e;
-        }
-
-        .claim-btn.general-btn:hover {
-            background-color: #115e59;
         }
 
         .claim-btn.disabled {
@@ -135,8 +108,7 @@
 
         <select id="category">
             <option value="">全部類別</option>
-            <option value="證件">證件</option>
-            <option value="3C產品">3C產品</option>
+            <option value="貴重物品">貴重物品</option>
             <option value="生活用品">生活用品</option>
             <option value="衣物">衣物</option>
             <option value="其他">其他</option>
@@ -157,7 +129,13 @@
         orderBy
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-    const VALUABLE_CATEGORIES = ["證件", "3C產品"];
+    const VALUABLE_KEYWORDS = [
+        "錢包", "皮夾",
+        "證件", "身分證", "學生證", "健保卡", "駕照", "居留證", "信用卡", "提款卡",
+        "3c", "3C", "手機", "iphone", "android", "耳機", "airpods",
+        "平板", "ipad", "筆電", "電腦", "macbook", "充電器", "行動電源", "相機", "手錶"
+    ];
+    const LEGACY_VALUABLE_CATEGORIES = ["3C產品", "證件", "錢包"];
 
     const itemList = document.getElementById("item-list");
     const searchInput = document.getElementById("search");
@@ -165,12 +143,15 @@
 
     let foundItems = [];
 
-    function isValuableItem(item) {
+    function matchesValuableScope(item) {
         if (!item) return false;
-        if (typeof item.isValuable === "boolean") {
-            return item.isValuable || VALUABLE_CATEGORIES.includes(item.category);
+        const text = `${item.itemName || ""} ${item.name || ""} ${item.description || ""} ${item.features || ""}`.toLowerCase();
+        const hitKeyword = VALUABLE_KEYWORDS.some(kw => text.includes(kw.toLowerCase()));
+
+        if (item.category === "貴重物品") {
+            return hitKeyword;
         }
-        return VALUABLE_CATEGORIES.includes(item.category);
+        return LEGACY_VALUABLE_CATEGORIES.includes(item.category) || hitKeyword;
     }
 
     const q = query(
@@ -179,28 +160,36 @@
     );
 
     onSnapshot(q, (snapshot) => {
+
         foundItems = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         }));
 
         renderItems();
+
     }, (error) => {
         console.error("讀取失敗：", error);
         itemList.textContent = "資料讀取失敗，請檢查 Firebase 設定。";
     });
 
     function renderItems() {
+
         const keyword = searchInput.value.trim().toLowerCase();
-        const category = categorySelect.value;
+        const selectedCategory = categorySelect.value;
 
         const filteredItems = foundItems.filter(item => {
+
             const matchKeyword =
                 (item.itemName || "").toLowerCase().includes(keyword) ||
                 (item.location || "").toLowerCase().includes(keyword);
 
-            const matchCategory =
-                !category || item.category === category;
+            let matchCategory = true;
+            if (selectedCategory === "貴重物品") {
+                matchCategory = matchesValuableScope(item);
+            } else if (selectedCategory) {
+                matchCategory = item.category === selectedCategory;
+            }
 
             return matchKeyword && matchCategory;
         });
@@ -213,7 +202,6 @@
         }
 
         filteredItems.forEach(item => {
-            const valuable = isValuableItem(item);
 
             const card = document.createElement("div");
             card.className = "item";
@@ -221,13 +209,12 @@
             const title = document.createElement("h3");
             title.textContent = item.itemName || "未命名物品";
 
-            const typeTag = document.createElement("span");
-            typeTag.className = valuable ? "tag-valuable" : "tag-normal";
-            typeTag.textContent = valuable ? "貴重物品" : "一般物品";
-            title.appendChild(typeTag);
+            const displayCategory = LEGACY_VALUABLE_CATEGORIES.includes(item.category)
+                ? "貴重物品"
+                : item.category;
 
             const details = [
-                ["類別", item.category],
+                ["類別", displayCategory],
                 ["拾獲地點", item.location],
                 ["拾獲日期", item.date],
                 ["物品描述", item.description],
@@ -243,27 +230,24 @@
                 card.appendChild(p);
             });
 
-            const actionLink = document.createElement("a");
-            actionLink.href = `claim.html?id=${item.id}`;
-
-            if (item.status === "已領回" || item.status === "已領取") {
-                actionLink.className = "claim-btn disabled";
-                actionLink.textContent = "已領回結案";
-            } else if (valuable) {
-                actionLink.className = "claim-btn";
-                actionLink.textContent = "申請認領";
+            const claimLink = document.createElement("a");
+            claimLink.href = `claim.html?id=${item.id}`;
+            if (item.status === "已領回") {
+                claimLink.className = "claim-btn disabled";
+                claimLink.textContent = "已領回結案";
             } else {
-                actionLink.className = "claim-btn general-btn";
-                actionLink.textContent = "查看領取方式";
+                claimLink.className = "claim-btn";
+                claimLink.textContent = "我要認領";
             }
+            card.appendChild(claimLink);
 
-            card.appendChild(actionLink);
             itemList.appendChild(card);
         });
     }
 
     searchInput.addEventListener("input", renderItems);
     categorySelect.addEventListener("change", renderItems);
+
 </script>
 
 </body>
