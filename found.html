@@ -193,6 +193,7 @@
 </div>
 <script type="module">
     import { db, auth } from "./firebase.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
     import {
         collection,
         addDoc,
@@ -208,131 +209,8 @@
     const storage = getStorage(auth.app);
 
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
-    const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB（若要改成 2 MB 可改為 2 * 1024 * 1024）
+    const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
     const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
     const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 
-    const foundForm = document.getElementById("found-form");
-    const submitBtn = document.getElementById("submit-btn");
-    const itemCategorySelect = document.getElementById("item-category");
-    const categoryHint = document.getElementById("category-hint");
-    const foundDateInput = document.getElementById("found-date");
-    const dateHint = document.getElementById("date-hint");
-    const itemImageInput = document.getElementById("item-image");
-    const imageError = document.getElementById("image-error");
-    const imagePreviewBox = document.getElementById("image-preview-box");
-    const imagePreview = document.getElementById("image-preview");
-
-    function updateCategoryHint() {
-        const selected = itemCategorySelect.value;
-        if (VALUABLE_CATEGORIES.includes(selected)) {
-            categoryHint.textContent = `※ 「${selected}」屬於貴重物品，認領時須提出申請並填寫證明特徵與預約親領時段。`;
-            categoryHint.className = "category-hint valuable";
-        } else {
-            categoryHint.textContent = "※ 錢包、3C產品、證件屬貴重物品，失主須提出認領申請並經審核。";
-            categoryHint.className = "category-hint";
-        }
-    }
-
-    itemCategorySelect.addEventListener("change", updateCategoryHint);
-
-    function getTodayDateString() {
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, "0");
-        const dd = String(now.getDate()).padStart(2, "0");
-        return `${yyyy}-${mm}-${dd}`;
-    }
-
-    function initDateLimit() {
-        const todayStr = getTodayDateString();
-        foundDateInput.setAttribute("max", todayStr);
-        foundDateInput.max = todayStr;
-        foundDateInput.value = todayStr;
-        dateHint.textContent = `※ 僅能選擇今天（${todayStr}）及以前的日期`;
-    }
-
-    initDateLimit();
-
-    function validateDateInput() {
-        const todayStr = getTodayDateString();
-        foundDateInput.max = todayStr;
-        if (foundDateInput.value && foundDateInput.value > todayStr) {
-            alert(`拾獲日期不可晚於今天（${todayStr}）！`);
-            foundDateInput.value = todayStr;
-        }
-    }
-
-    foundDateInput.addEventListener("input", validateDateInput);
-    foundDateInput.addEventListener("change", validateDateInput);
-
-    function showImageError(message) {
-        imageError.textContent = message;
-        imageError.style.display = "block";
-        imagePreviewBox.style.display = "none";
-        imagePreview.removeAttribute("src");
-    }
-
-    function clearImageError() {
-        imageError.textContent = "";
-        imageError.style.display = "none";
-    }
-
-    function resetImagePreview() {
-        clearImageError();
-        itemImageInput.value = "";
-        imagePreviewBox.style.display = "none";
-        imagePreview.removeAttribute("src");
-    }
-
-    function validateImageFile(file) {
-        if (!file) {
-            return "請務必上傳拾獲物品的圖片！";
-        }
-
-        const lowerName = file.name.toLowerCase();
-        const validExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
-        const validMime = ALLOWED_MIME_TYPES.includes(file.type);
-
-        if (!validMime || !validExt) {
-            return "圖片格式不符！僅支援 JPG、PNG 或 WEBP 格式。";
-        }
-
-        if (file.size > MAX_IMAGE_SIZE_BYTES) {
-            const maxMb = (MAX_IMAGE_SIZE_BYTES / (1024 * 1024)).toFixed(0);
-            const actualMb = (file.size / (1024 * 1024)).toFixed(2);
-            return `圖片大小為 ${actualMb} MB，超過上限 ${maxMb} MB，請選擇較小的圖片。`;
-        }
-
-        return "";
-    }
-
-    itemImageInput.addEventListener("change", () => {
-        const file = itemImageInput.files && itemImageInput.files[0];
-        if (!file) {
-            resetImagePreview();
-            return;
-        }
-
-        const errorMsg = validateImageFile(file);
-        if (errorMsg) {
-            itemImageInput.value = "";
-            showImageError(errorMsg);
-            return;
-        }
-
-        clearImageError();
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            imagePreview.src = event.target.result;
-            imagePreviewBox.style.display = "block";
-        };
-        reader.readAsDataURL(file);
-    });
-
-    foundForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-
-        const user = auth.currentUser;
-        if (!user) {
-            alert("請先登入系統再
+    const found
