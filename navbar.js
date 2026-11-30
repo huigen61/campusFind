@@ -16,6 +16,9 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+let currentUser = null;
+let unsubscribeNotif = null;
+
 // 1. 建立導覽列 HTML 與基礎樣式
 function renderNavbar() {
   const style = document.createElement("style");
@@ -45,7 +48,16 @@ function renderNavbar() {
     .notif-item.unread { background-color: #eff6ff; font-weight: bold; }
     .notif-item:hover { background-color: #f8fafc; }
     .notif-type { color: #2563eb; font-size: 12px; margin-bottom: 3px; }
-    .btn-logout { background: #475569; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+    .btn-login {
+      background: #0284c7; color: white; border: none; padding: 6px 12px;
+      border-radius: 4px; cursor: pointer; font-size: 14px;
+    }
+    .btn-login:hover { background: #0369a1; }
+    .btn-logout {
+      background: #475569; color: white; border: none; padding: 6px 12px;
+      border-radius: 4px; cursor: pointer; font-size: 14px;
+    }
+    .btn-logout:hover { background: #334155; }
   `;
   document.head.appendChild(style);
 
@@ -69,7 +81,7 @@ function renderNavbar() {
             <div style="padding: 14px; color: #64748b; text-align: center;">目前沒有通知</div>
           </div>
         </div>
-        <button class="btn-login" id="nav-login-btn">登入</button>
+        <button class="btn-login" id="nav-auth-btn">登入</button>
       </div>
     </nav>
   `;
@@ -81,10 +93,18 @@ function renderNavbar() {
     dropdown.style.display = dropdown.style.display === "block" ? "none" : "block";
   });
 
-  // 登出功能
-  document.getElementById("nav-logout-btn").addEventListener("click", async () => {
-    await signOut(auth);
-    window.location.href = "login.html";
+  // 登入 / 登出按鈕共用邏輯（依目前登入狀態切換行為）
+  document.getElementById("nav-auth-btn").addEventListener("click", async () => {
+    if (currentUser) {
+      if (unsubscribeNotif) {
+        unsubscribeNotif();
+        unsubscribeNotif = null;
+      }
+      await signOut(auth);
+      window.location.href = "login.html";
+    } else {
+      window.location.href = "login.html";
+    }
   });
 }
 
@@ -92,34 +112,56 @@ function renderNavbar() {
 renderNavbar();
 
 onAuthStateChanged(auth, async (user) => {
+  currentUser = user;
+
+  const userNameEl = document.getElementById("nav-user-name");
+  const authBtn = document.getElementById("nav-auth-btn");
+  const adminLink = document.getElementById("nav-admin-link");
+  const notifList = document.getElementById("notif-list");
+  const badge = document.getElementById("notif-badge");
+
+  if (unsubscribeNotif) {
+    unsubscribeNotif();
+    unsubscribeNotif = null;
+  }
+
   if (!user) {
-    document.getElementById("nav-user-name").textContent = "未登入";
+    userNameEl.textContent = "未登入";
+    authBtn.textContent = "登入";
+    authBtn.className = "btn-login";
+    adminLink.style.display = "none";
+    badge.style.display = "none";
+    notifList.innerHTML = `<div style="padding: 14px; color: #64748b; text-align: center;">請先登入查看通知</div>`;
     return;
   }
 
+  // 已登入狀態：按鈕切換為「登出」
+  authBtn.textContent = "登出";
+  authBtn.className = "btn-logout";
+
   // 從 email 前綴取得學號 (例如 B1344025@cgu.edu.tw -> B1344025)
   const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
-  
+
   // 讀取 users 集合確認姓名與角色
   const userRef = doc(db, "users", userId);
   const userSnap = await getDoc(userRef);
 
   if (userSnap.exists()) {
     const userData = userSnap.data();
-    document.getElementById("nav-user-name").textContent = `${userData.name} (${userData.role})`;
-    // 若角色為管理員，顯示管理員後台按鈕
+    userNameEl.textContent = `${userData.name} (${userData.role})`;
     if (userData.role === "管理員") {
-      document.getElementById("nav-admin-link").style.display = "inline";
+      adminLink.style.display = "inline";
+    } else {
+      adminLink.style.display = "none";
     }
   } else {
-    document.getElementById("nav-user-name").textContent = userId;
+    userNameEl.textContent = userId;
+    adminLink.style.display = "none";
   }
 
   // 即時監聽 notifications 集合 (篩選屬於該使用者的通知)
   const notifQuery = query(collection(db, "notifications"), where("userId", "==", userId));
-  onSnapshot(notifQuery, (snapshot) => {
-    const notifList = document.getElementById("notif-list");
-    const badge = document.getElementById("notif-badge");
+  unsubscribeNotif = onSnapshot(notifQuery, (snapshot) => {
     notifList.innerHTML = "";
     let unreadCount = 0;
 
@@ -140,7 +182,6 @@ onAuthStateChanged(auth, async (user) => {
         <div>${data.content}</div>
       `;
 
-      // 點擊通知後標記為已讀 (isRead: true)
       itemDiv.addEventListener("click", async () => {
         if (!data.isRead) {
           await updateDoc(doc(db, "notifications", docSnap.id), { isRead: true });
