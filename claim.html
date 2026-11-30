@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CampusFind｜物品詳細與認領申請</title>
   <style>
-    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+- { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
     body { margin: 0; background: #f4f6f9; color: #222; padding: 24px; }
     .container { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
     .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -20,6 +20,7 @@
     .info-grid { display: grid; grid-template-columns: 120px 1fr; gap: 10px 12px; padding: 16px; background: #f9fafb; border-radius: 8px; margin-bottom: 24px; }
     .info-label { font-weight: bold; color: #555; }
     .form-section { border-top: 1px solid #e5e7eb; padding-top: 20px; }
+    .valuable-notice { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 8px; font-size: 14px; margin-bottom: 16px; display: none; }
     .form-group { margin-bottom: 16px; }
     label { display: block; font-weight: bold; margin-bottom: 6px; }
     .required { color: #dc2626; }
@@ -67,6 +68,9 @@
 
     <div id="claimSection" class="form-section" style="display: none;">
       <h2>我要認領申請</h2>
+      <div id="valuableNotice" class="valuable-notice">
+        此物品屬於「貴重物品」，請填寫證明特徵描述與預約親領時段，經管理員審核通過後再前往領取。
+      </div>
       <form id="claimForm">
         <div class="form-group">
           <label for="proofDesc">證明特徵描述 <span class="required">*</span></label>
