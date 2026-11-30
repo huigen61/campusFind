@@ -94,7 +94,6 @@
             <select id="item-category" required>
                 <option value="">請選擇類別</option>
                 <option value="貴重物品">貴重物品</option>
-                <option value="3C產品">3C產品</option>
                 <option value="生活用品">生活用品</option>
                 <option value="衣物">衣物</option>
                 <option value="其他">其他</option>
@@ -146,6 +145,18 @@
     const foundDateInput = document.getElementById("found-date");
     const dateHint = document.getElementById("date-hint");
 
+    const VALUABLE_KEYWORDS = [
+        "錢包", "皮夾",
+        "證件", "身分證", "學生證", "健保卡", "駕照", "居留證", "信用卡", "提款卡",
+        "3c", "3C", "手機", "iphone", "android", "耳機", "airpods",
+        "平板", "ipad", "筆電", "電腦", "macbook", "充電器", "行動電源", "相機", "手錶"
+    ];
+
+    function isValuableNameOrDesc(name, desc) {
+        const combined = `${name || ""} ${desc || ""}`.toLowerCase();
+        return VALUABLE_KEYWORDS.some(kw => combined.includes(kw.toLowerCase()));
+    }
+
     function getTodayDateString() {
         const now = new Date();
         const yyyy = now.getFullYear();
@@ -186,7 +197,6 @@
             return;
         }
 
-        // 取得當前登入者學號（例如 b1344021@cgu.edu.tw -> B1344021）
         const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
 
         const itemName = document.getElementById("item-name").value.trim();
@@ -202,6 +212,11 @@
             foundDateInput.max = currentToday;
             foundDateInput.value = currentToday;
             foundDateInput.focus();
+            return;
+        }
+
+        if (category === "貴重物品" && !isValuableNameOrDesc(itemName, description)) {
+            alert("貴重物品僅限錢包、證件、3C 相關物品；若為一般物品，請改選「生活用品」、「衣物」或「其他」。");
             return;
         }
 
