@@ -12,7 +12,13 @@ const COLLECTION_ITEMS = "foundItems";
 const COLLECTION_CLAIMS = "claimRequests";
 const STATUS_AWAITING = "待認領";
 const STATUS_REVIEWING = "認領審核中";
-const VALUABLE_CATEGORIES = ["貴重物品", "3C產品"];
+const VALUABLE_KEYWORDS = [
+  "錢包", "皮夾",
+  "證件", "身分證", "學生證", "健保卡", "駕照", "居留證", "信用卡", "提款卡",
+  "3c", "3C", "手機", "iphone", "android", "耳機", "airpods",
+  "平板", "ipad", "筆電", "電腦", "macbook", "充電器", "行動電源", "相機", "手錶"
+];
+const LEGACY_VALUABLE_CATEGORIES = ["3C產品", "證件", "錢包"];
 const CLAIMABLE_STATUSES = [STATUS_AWAITING, "待個資遮蔽審核"];
 
 const alertBox = document.getElementById("alertBox");
@@ -42,7 +48,13 @@ function showAlert(message, type = "error") {
 
 function checkIsValuable(item) {
   if (!item) return false;
-  return Boolean(item.isValuable) || VALUABLE_CATEGORIES.includes(item.category);
+  const text = `${item.itemName || ""} ${item.name || ""} ${item.description || ""} ${item.features || ""}`.toLowerCase();
+  const hitKeyword = VALUABLE_KEYWORDS.some(kw => text.includes(kw.toLowerCase()));
+
+  if (item.category === "貴重物品") {
+    return hitKeyword;
+  }
+  return LEGACY_VALUABLE_CATEGORIES.includes(item.category) || hitKeyword;
 }
 
 onAuthStateChanged(auth, (user) => {
@@ -84,10 +96,15 @@ async function loadItem() {
 function renderItem(docId, item) {
   itemSection.style.display = "block";
 
+  const isValuable = checkIsValuable(item);
+  const displayCategory = LEGACY_VALUABLE_CATEGORIES.includes(item.category)
+    ? "貴重物品"
+    : (item.category || "-");
+
   // 同時相容 found.html 的欄位命名與舊欄位命名
   document.getElementById("itemName").textContent = item.itemName || item.name || "未命名物品";
   document.getElementById("itemId").textContent = item.itemId || docId;
-  document.getElementById("itemCategory").textContent = item.category || "-";
+  document.getElementById("itemCategory").textContent = displayCategory;
   document.getElementById("foundLocation").textContent = item.location || item.foundLocation || "-";
   document.getElementById("storageOffice").textContent = item.storagePoint || item.storageOffice || "-";
   document.getElementById("itemFeatures").textContent = item.description || item.features || "無";
@@ -108,7 +125,6 @@ function renderItem(docId, item) {
     imgEl.onerror = () => { imgEl.style.display = "none"; };
   }
 
-  const isValuable = checkIsValuable(item);
   if (isValuable) {
     document.getElementById("valuableBadge").style.display = "inline-block";
     if (valuableNotice) valuableNotice.style.display = "block";
