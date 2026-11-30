@@ -54,6 +54,18 @@
             margin-top: 0;
         }
 
+        .valuable-tag {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: #fee2e2;
+            color: #991b1b;
+            font-size: 12px;
+            font-weight: bold;
+            vertical-align: middle;
+        }
+
         .item p {
             color: #475569;
             line-height: 1.7;
@@ -108,7 +120,9 @@
 
         <select id="category">
             <option value="">全部類別</option>
-            <option value="貴重物品">貴重物品</option>
+            <option value="錢包">錢包</option>
+            <option value="3C產品">3C產品</option>
+            <option value="證件">證件</option>
             <option value="生活用品">生活用品</option>
             <option value="衣物">衣物</option>
             <option value="其他">其他</option>
@@ -129,13 +143,7 @@
         orderBy
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-    const VALUABLE_KEYWORDS = [
-        "錢包", "皮夾",
-        "證件", "身分證", "學生證", "健保卡", "駕照", "居留證", "信用卡", "提款卡",
-        "3c", "3C", "手機", "iphone", "android", "耳機", "airpods",
-        "平板", "ipad", "筆電", "電腦", "macbook", "充電器", "行動電源", "相機", "手錶"
-    ];
-    const LEGACY_VALUABLE_CATEGORIES = ["3C產品", "證件", "錢包"];
+    const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
 
     const itemList = document.getElementById("item-list");
     const searchInput = document.getElementById("search");
@@ -143,15 +151,8 @@
 
     let foundItems = [];
 
-    function matchesValuableScope(item) {
-        if (!item) return false;
-        const text = `${item.itemName || ""} ${item.name || ""} ${item.description || ""} ${item.features || ""}`.toLowerCase();
-        const hitKeyword = VALUABLE_KEYWORDS.some(kw => text.includes(kw.toLowerCase()));
-
-        if (item.category === "貴重物品") {
-            return hitKeyword;
-        }
-        return LEGACY_VALUABLE_CATEGORIES.includes(item.category) || hitKeyword;
+    function isValuableCategory(category) {
+        return VALUABLE_CATEGORIES.includes(category);
     }
 
     const q = query(
@@ -184,12 +185,8 @@
                 (item.itemName || "").toLowerCase().includes(keyword) ||
                 (item.location || "").toLowerCase().includes(keyword);
 
-            let matchCategory = true;
-            if (selectedCategory === "貴重物品") {
-                matchCategory = matchesValuableScope(item);
-            } else if (selectedCategory) {
-                matchCategory = item.category === selectedCategory;
-            }
+            const matchCategory =
+                !selectedCategory || item.category === selectedCategory;
 
             return matchKeyword && matchCategory;
         });
@@ -206,15 +203,20 @@
             const card = document.createElement("div");
             card.className = "item";
 
+            const isValuable = isValuableCategory(item.category);
+
             const title = document.createElement("h3");
             title.textContent = item.itemName || "未命名物品";
 
-            const displayCategory = LEGACY_VALUABLE_CATEGORIES.includes(item.category)
-                ? "貴重物品"
-                : item.category;
+            if (isValuable) {
+                const badge = document.createElement("span");
+                badge.className = "valuable-tag";
+                badge.textContent = "貴重物品・需申請認領";
+                title.appendChild(badge);
+            }
 
             const details = [
-                ["類別", displayCategory],
+                ["類別", item.category],
                 ["拾獲地點", item.location],
                 ["拾獲日期", item.date],
                 ["物品描述", item.description],
@@ -235,6 +237,9 @@
             if (item.status === "已領回") {
                 claimLink.className = "claim-btn disabled";
                 claimLink.textContent = "已領回結案";
+            } else if (isValuable) {
+                claimLink.className = "claim-btn";
+                claimLink.textContent = "申請認領（貴重物品）";
             } else {
                 claimLink.className = "claim-btn";
                 claimLink.textContent = "我要認領";
