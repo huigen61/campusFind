@@ -52,10 +52,15 @@
             resize: vertical;
         }
 
-        .date-hint {
+        .date-hint, .category-hint {
             margin-top: 6px;
             font-size: 12px;
             color: #64748b;
+        }
+
+        .category-hint.valuable {
+            color: #991b1b;
+            font-weight: bold;
         }
 
         button {
@@ -93,11 +98,14 @@
             <label>物品類別</label>
             <select id="item-category" required>
                 <option value="">請選擇類別</option>
-                <option value="貴重物品">貴重物品</option>
+                <option value="錢包">錢包</option>
+                <option value="3C產品">3C產品</option>
+                <option value="證件">證件</option>
                 <option value="生活用品">生活用品</option>
                 <option value="衣物">衣物</option>
                 <option value="其他">其他</option>
             </select>
+            <div class="category-hint" id="category-hint">※ 錢包、3C產品、證件屬貴重物品，失主須提出認領申請並經審核。</div>
         </div>
 
         <div class="form-group">
@@ -141,21 +149,26 @@
         serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+    const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
+
     const foundForm = document.getElementById("found-form");
+    const itemCategorySelect = document.getElementById("item-category");
+    const categoryHint = document.getElementById("category-hint");
     const foundDateInput = document.getElementById("found-date");
     const dateHint = document.getElementById("date-hint");
 
-    const VALUABLE_KEYWORDS = [
-        "錢包", "皮夾",
-        "證件", "身分證", "學生證", "健保卡", "駕照", "居留證", "信用卡", "提款卡",
-        "3c", "3C", "手機", "iphone", "android", "耳機", "airpods",
-        "平板", "ipad", "筆電", "電腦", "macbook", "充電器", "行動電源", "相機", "手錶"
-    ];
-
-    function isValuableNameOrDesc(name, desc) {
-        const combined = `${name || ""} ${desc || ""}`.toLowerCase();
-        return VALUABLE_KEYWORDS.some(kw => combined.includes(kw.toLowerCase()));
+    function updateCategoryHint() {
+        const selected = itemCategorySelect.value;
+        if (VALUABLE_CATEGORIES.includes(selected)) {
+            categoryHint.textContent = `※ 「${selected}」屬於貴重物品，認領時須提出申請並填寫證明特徵與預約親領時段。`;
+            categoryHint.className = "category-hint valuable";
+        } else {
+            categoryHint.textContent = "※ 錢包、3C產品、證件屬貴重物品，失主須提出認領申請並經審核。";
+            categoryHint.className = "category-hint";
+        }
     }
+
+    itemCategorySelect.addEventListener("change", updateCategoryHint);
 
     function getTodayDateString() {
         const now = new Date();
@@ -200,7 +213,7 @@
         const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
 
         const itemName = document.getElementById("item-name").value.trim();
-        const category = document.getElementById("item-category").value;
+        const category = itemCategorySelect.value;
         const location = document.getElementById("found-location").value.trim();
         const date = foundDateInput.value;
         const description = document.getElementById("item-description").value.trim();
@@ -212,11 +225,6 @@
             foundDateInput.max = currentToday;
             foundDateInput.value = currentToday;
             foundDateInput.focus();
-            return;
-        }
-
-        if (category === "貴重物品" && !isValuableNameOrDesc(itemName, description)) {
-            alert("貴重物品僅限錢包、證件、3C 相關物品；若為一般物品，請改選「生活用品」、「衣物」或「其他」。");
             return;
         }
 
@@ -237,6 +245,7 @@
 
             foundForm.reset();
             initDateLimit();
+            updateCategoryHint();
 
         } catch (error) {
             console.error("新增失敗：", error);
