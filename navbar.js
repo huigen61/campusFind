@@ -69,7 +69,7 @@ function renderNavbar() {
             <div style="padding: 14px; color: #64748b; text-align: center;">目前沒有通知</div>
           </div>
         </div>
-        <button class="btn-logout" id="nav-logout-btn">登出</button>
+        <button class="btn-login" id="nav-login-btn">登入</button>
       </div>
     </nav>
   `;
