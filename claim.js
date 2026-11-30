@@ -12,21 +12,21 @@ const COLLECTION_ITEMS = "foundItems";
 const COLLECTION_CLAIMS = "claimRequests";
 const STATUS_AWAITING = "待認領";
 const STATUS_REVIEWING = "認領審核中";
-
-// 可依需求調整哪些類別屬於貴重物品
-const VALUABLE_CATEGORIES = ["證件", "3C產品"];
+const VALUABLE_CATEGORIES = ["貴重物品", "3C產品"];
+const CLAIMABLE_STATUSES = [STATUS_AWAITING, "待個資遮蔽審核"];
 
 const alertBox = document.getElementById("alertBox");
 const loadingText = document.getElementById("loadingText");
 const itemSection = document.getElementById("itemSection");
 const claimSection = document.getElementById("claimSection");
+const valuableNotice = document.getElementById("valuableNotice");
+const pickupHint = document.getElementById("pickupHint");
 const userDisplay = document.getElementById("userDisplay");
 const claimForm = document.getElementById("claimForm");
 const submitBtn = document.getElementById("submitBtn");
 const proofDescInput = document.getElementById("proofDesc");
 const pickupSlotInput = document.getElementById("pickupSlot");
 const pickupRequiredStar = document.getElementById("pickupRequiredStar");
-const pickupHint = document.getElementById("pickupHint");
 
 let currentUser = null;
 let currentItemData = null;
@@ -40,12 +40,9 @@ function showAlert(message, type = "error") {
   alertBox.style.display = "block";
 }
 
-function isValuableItem(item) {
+function checkIsValuable(item) {
   if (!item) return false;
-  if (typeof item.isValuable === "boolean") {
-    return item.isValuable || VALUABLE_CATEGORIES.includes(item.category);
-  }
-  return VALUABLE_CATEGORIES.includes(item.category);
+  return Boolean(item.isValuable) || VALUABLE_CATEGORIES.includes(item.category);
 }
 
 onAuthStateChanged(auth, (user) => {
@@ -86,16 +83,13 @@ async function loadItem() {
 
 function renderItem(docId, item) {
   itemSection.style.display = "block";
-  alertBox.style.display = "none";
 
-  const itemName = item.itemName || item.name || "未命名物品";
-  const storageOffice = item.storagePoint || item.storageOffice || "保管處室";
-
-  document.getElementById("itemName").textContent = itemName;
+  // 同時相容 found.html 的欄位命名與舊欄位命名
+  document.getElementById("itemName").textContent = item.itemName || item.name || "未命名物品";
   document.getElementById("itemId").textContent = item.itemId || docId;
   document.getElementById("itemCategory").textContent = item.category || "-";
   document.getElementById("foundLocation").textContent = item.location || item.foundLocation || "-";
-  document.getElementById("storageOffice").textContent = storageOffice;
+  document.getElementById("storageOffice").textContent = item.storagePoint || item.storageOffice || "-";
   document.getElementById("itemFeatures").textContent = item.description || item.features || "無";
 
   let formattedDate = "-";
@@ -114,56 +108,44 @@ function renderItem(docId, item) {
     imgEl.onerror = () => { imgEl.style.display = "none"; };
   }
 
-  const valuable = isValuableItem(item);
-  const valuableBadge = document.getElementById("valuableBadge");
-
-  if (valuable) {
-    valuableBadge.textContent = "貴重物品（需申請認領與審核）";
-    valuableBadge.style.display = "inline-block";
-    proofDescInput.required = true;
+  const isValuable = checkIsValuable(item);
+  if (isValuable) {
+    document.getElementById("valuableBadge").style.display = "inline-block";
+    if (valuableNotice) valuableNotice.style.display = "block";
     pickupSlotInput.required = true;
     pickupRequiredStar.style.display = "inline";
-    if (pickupHint) {
-      pickupHint.textContent = "貴重物品為必填，請填寫預計前往領取的時段。";
-    }
+    if (pickupHint) pickupHint.textContent = "貴重物品為必填，請填寫預計前往領取的時段。";
+    submitBtn.textContent = "送出貴重物品認領申請";
   } else {
-    valuableBadge.style.display = "none";
-    proofDescInput.required = false;
+    document.getElementById("valuableBadge").style.display = "none";
+    if (valuableNotice) valuableNotice.style.display = "none";
     pickupSlotInput.required = false;
     pickupRequiredStar.style.display = "none";
+    if (pickupHint) pickupHint.textContent = "一般物品可選填；貴重物品為必填。";
+    submitBtn.textContent = "送出認領申請";
   }
 
   const statusBadge = document.getElementById("statusBadge");
   statusBadge.textContent = item.status || "未知狀態";
 
-  if (item.status !== STATUS_AWAITING) {
+  if (CLAIMABLE_STATUSES.includes(item.status)) {
+    statusBadge.className = "badge badge-available";
+    if (isValuable) {
+      claimSection.style.display = "block";
+    } else {
+      claimSection.style.display = "none";
+      const office = item.storagePoint || item.storageOffice || "保管處室";
+      showAlert(`此物品為一般物品，無需線上申請認領，請直接至「${office}」領取。`, "success");
+    }
+  } else {
     statusBadge.className = "badge badge-locked";
     claimSection.style.display = "none";
     showAlert(`此物品目前狀態為「${item.status}」，暫時無法提出認領申請。`, "warning");
-    return;
-  }
-
-  statusBadge.className = "badge badge-available";
-
-  // 核心分流：只有貴重物品才顯示「我要認領申請」表單；一般物品不顯示此表單
-  if (valuable) {
-    claimSection.style.display = "block";
-  } else {
-    claimSection.style.display = "none";
-    showAlert(
-      `此物品為「一般物品」，無需填寫線上認領申請表單。請直接前往「${storageOffice}」洽詢領取。`,
-      "success"
-    );
   }
 }
 
 claimForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-
-  if (!isValuableItem(currentItemData)) {
-    showAlert("一般物品無需透過此表單申請認領。", "warning");
-    return;
-  }
 
   const proofDesc = proofDescInput.value.trim();
   const pickupSlot = pickupSlotInput.value.trim();
@@ -173,11 +155,12 @@ claimForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  if (!pickupSlot) {
+  if (checkIsValuable(currentItemData) && !pickupSlot) {
     showAlert("此為貴重物品，請務必填寫預約親領時段。", "error");
     return;
   }
 
+  // 統一轉成學號前綴（例如 B1344021），讓個人專區能正確查詢到認領紀錄
   const userId = currentUser
     ? (currentUser.email ? currentUser.email.split("@")[0].toUpperCase() : currentUser.uid)
     : "test_user_001";
@@ -197,7 +180,7 @@ claimForm.addEventListener("submit", async (e) => {
       }
 
       const latestData = latestItemSnap.data();
-      if (latestData.status !== STATUS_AWAITING) {
+      if (!CLAIMABLE_STATUSES.includes(latestData.status)) {
         throw new Error("ALREADY_LOCKED");
       }
 
@@ -208,7 +191,7 @@ claimForm.addEventListener("submit", async (e) => {
         userId: userId,
         applicantEmail: email,
         proofDesc: proofDesc,
-        pickupSlot: pickupSlot,
+        pickupSlot: pickupSlot || "",
         requestTime: serverTimestamp(),
         reviewStatus: "Pending"
       });
@@ -234,7 +217,9 @@ claimForm.addEventListener("submit", async (e) => {
     }
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = "送出認領申請";
+    submitBtn.textContent = checkIsValuable(currentItemData)
+      ? "送出貴重物品認領申請"
+      : "送出認領申請";
   }
 });
 
