@@ -59,7 +59,7 @@ function renderNavbar() {
         <a href="admin.html" id="nav-admin-link" style="display: none; color: #fbbf24;">管理員後台</a>
       </div>
       <div class="nav-right">
-        <span id="nav-user-name" style="font-size: 14px;">載入中...</span>
+        <span id="nav-user-name" style="font-size: 14px;">未登入</span>
         <button class="notif-btn" id="notif-toggle-btn" title="系統通知">
           🔔 <span class="notif-badge" id="notif-badge">0</span>
         </button>
