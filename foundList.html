@@ -60,9 +60,28 @@
             margin: 6px 0;
         }
 
-        .status {
-            color: #16a34a;
+        .tag-valuable {
+            display: inline-block;
+            background: #fee2e2;
+            color: #991b1b;
+            font-size: 12px;
             font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+
+        .tag-normal {
+            display: inline-block;
+            background: #e0f2fe;
+            color: #075985;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-left: 8px;
+            vertical-align: middle;
         }
 
         .claim-btn {
@@ -80,6 +99,14 @@
 
         .claim-btn:hover {
             background-color: #1d4ed8;
+        }
+
+        .claim-btn.general-btn {
+            background-color: #0f766e;
+        }
+
+        .claim-btn.general-btn:hover {
+            background-color: #115e59;
         }
 
         .claim-btn.disabled {
@@ -130,40 +157,44 @@
         orderBy
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+    const VALUABLE_CATEGORIES = ["證件", "3C產品"];
+
     const itemList = document.getElementById("item-list");
     const searchInput = document.getElementById("search");
     const categorySelect = document.getElementById("category");
 
     let foundItems = [];
 
-    // 即時讀取 Firestore 資料
+    function isValuableItem(item) {
+        if (!item) return false;
+        if (typeof item.isValuable === "boolean") {
+            return item.isValuable || VALUABLE_CATEGORIES.includes(item.category);
+        }
+        return VALUABLE_CATEGORIES.includes(item.category);
+    }
+
     const q = query(
         collection(db, "foundItems"),
         orderBy("createdAt", "desc")
     );
 
     onSnapshot(q, (snapshot) => {
-
         foundItems = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         }));
 
         renderItems();
-
     }, (error) => {
         console.error("讀取失敗：", error);
         itemList.textContent = "資料讀取失敗，請檢查 Firebase 設定。";
     });
 
-    // 顯示及篩選拾獲物
     function renderItems() {
-
         const keyword = searchInput.value.trim().toLowerCase();
         const category = categorySelect.value;
 
         const filteredItems = foundItems.filter(item => {
-
             const matchKeyword =
                 (item.itemName || "").toLowerCase().includes(keyword) ||
                 (item.location || "").toLowerCase().includes(keyword);
@@ -182,12 +213,18 @@
         }
 
         filteredItems.forEach(item => {
+            const valuable = isValuableItem(item);
 
             const card = document.createElement("div");
             card.className = "item";
 
             const title = document.createElement("h3");
             title.textContent = item.itemName || "未命名物品";
+
+            const typeTag = document.createElement("span");
+            typeTag.className = valuable ? "tag-valuable" : "tag-normal";
+            typeTag.textContent = valuable ? "貴重物品" : "一般物品";
+            title.appendChild(typeTag);
 
             const details = [
                 ["類別", item.category],
@@ -206,25 +243,27 @@
                 card.appendChild(p);
             });
 
-            // 新增跳轉至認領申請頁面的按鈕（帶入該筆文件 ID）
-            const claimLink = document.createElement("a");
-            claimLink.href = `claim.html?id=${item.id}`;
-            if (item.status === "已領回") {
-                claimLink.className = "claim-btn disabled";
-                claimLink.textContent = "已領回結案";
-            } else {
-                claimLink.className = "claim-btn";
-                claimLink.textContent = "我要認領";
-            }
-            card.appendChild(claimLink);
+            const actionLink = document.createElement("a");
+            actionLink.href = `claim.html?id=${item.id}`;
 
+            if (item.status === "已領回" || item.status === "已領取") {
+                actionLink.className = "claim-btn disabled";
+                actionLink.textContent = "已領回結案";
+            } else if (valuable) {
+                actionLink.className = "claim-btn";
+                actionLink.textContent = "申請認領";
+            } else {
+                actionLink.className = "claim-btn general-btn";
+                actionLink.textContent = "查看領取方式";
+            }
+
+            card.appendChild(actionLink);
             itemList.appendChild(card);
         });
     }
 
     searchInput.addEventListener("input", renderItems);
     categorySelect.addEventListener("change", renderItems);
-
 </script>
 
 </body>
