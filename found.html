@@ -52,6 +52,12 @@
             resize: vertical;
         }
 
+        .date-hint {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #64748b;
+        }
+
         button {
             width: 100%;
             padding: 12px;
@@ -104,6 +110,7 @@
         <div class="form-group">
             <label>拾獲日期</label>
             <input type="date" id="found-date" required>
+            <div class="date-hint" id="date-hint"></div>
         </div>
 
         <div class="form-group">
@@ -137,6 +144,7 @@
 
     const foundForm = document.getElementById("found-form");
     const foundDateInput = document.getElementById("found-date");
+    const dateHint = document.getElementById("date-hint");
 
     // 取得當地今天日期（格式：YYYY-MM-DD）
     function getTodayDateString() {
@@ -147,16 +155,29 @@
         return `${yyyy}-${mm}-${dd}`;
     }
 
-    const todayStr = getTodayDateString();
-    foundDateInput.max = todayStr;
+    // 初始化日期上限與預設值
+    function initDateLimit() {
+        const todayStr = getTodayDateString();
+        foundDateInput.setAttribute("max", todayStr);
+        foundDateInput.max = todayStr;
+        foundDateInput.value = todayStr;
+        dateHint.textContent = `※ 僅能選擇今天（${todayStr}）及以前的日期`;
+    }
 
-    // 防止使用者透過鍵盤手動輸入未來日期
-    foundDateInput.addEventListener("change", () => {
-        if (foundDateInput.value > todayStr) {
-            alert("拾獲日期不能選擇未來日期！");
+    initDateLimit();
+
+    // 防止使用者透過點選或鍵盤輸入未來日期
+    function validateDateInput() {
+        const todayStr = getTodayDateString();
+        foundDateInput.max = todayStr;
+        if (foundDateInput.value && foundDateInput.value > todayStr) {
+            alert(`拾獲日期不可晚於今天（${todayStr}）！`);
             foundDateInput.value = todayStr;
         }
-    });
+    }
+
+    foundDateInput.addEventListener("input", validateDateInput);
+    foundDateInput.addEventListener("change", validateDateInput);
 
     foundForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -180,8 +201,9 @@
 
         const currentToday = getTodayDateString();
         if (!date || date > currentToday) {
-            alert("拾獲日期不可晚於今天，請重新選擇！");
+            alert(`拾獲日期不可晚於今天（${currentToday}），請重新選擇！`);
             foundDateInput.max = currentToday;
+            foundDateInput.value = currentToday;
             foundDateInput.focus();
             return;
         }
@@ -202,7 +224,7 @@
             alert("拾獲物刊登成功！");
 
             foundForm.reset();
-            foundDateInput.max = getTodayDateString();
+            initDateLimit();
 
         } catch (error) {
             console.error("新增失敗：", error);
