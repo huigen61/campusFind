@@ -136,6 +136,27 @@
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const foundForm = document.getElementById("found-form");
+    const foundDateInput = document.getElementById("found-date");
+
+    // 取得當地今天日期（格式：YYYY-MM-DD）
+    function getTodayDateString() {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, "0");
+        const dd = String(now.getDate()).padStart(2, "0");
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    const todayStr = getTodayDateString();
+    foundDateInput.max = todayStr;
+
+    // 防止使用者透過鍵盤手動輸入未來日期
+    foundDateInput.addEventListener("change", () => {
+        if (foundDateInput.value > todayStr) {
+            alert("拾獲日期不能選擇未來日期！");
+            foundDateInput.value = todayStr;
+        }
+    });
 
     foundForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -153,9 +174,17 @@
         const itemName = document.getElementById("item-name").value.trim();
         const category = document.getElementById("item-category").value;
         const location = document.getElementById("found-location").value.trim();
-        const date = document.getElementById("found-date").value;
+        const date = foundDateInput.value;
         const description = document.getElementById("item-description").value.trim();
         const storagePoint = document.getElementById("storage-point").value;
+
+        const currentToday = getTodayDateString();
+        if (!date || date > currentToday) {
+            alert("拾獲日期不可晚於今天，請重新選擇！");
+            foundDateInput.max = currentToday;
+            foundDateInput.focus();
+            return;
+        }
 
         try {
             await addDoc(collection(db, "foundItems"), {
@@ -173,6 +202,7 @@
             alert("拾獲物刊登成功！");
 
             foundForm.reset();
+            foundDateInput.max = getTodayDateString();
 
         } catch (error) {
             console.error("新增失敗：", error);
