@@ -1,9 +1,10 @@
 
+
 import { db, auth } from "./firebase.js";
 
 import {
     onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import {
     collection,
@@ -15,7 +16,8 @@ import {
     runTransaction,
     serverTimestamp,
     arrayUnion
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
 
 // 集合名稱
 const COLLECTION_CLAIMS = "claimRequests";
