@@ -1,4 +1,3 @@
-﻿
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -52,12 +51,23 @@
             border-radius: 8px;
         }
 
+        .alert-success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .alert-error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
         #alertBox,
         #loadingText {
             text-align: center;
         }
 
         #claimList,
+        #adminItemList,
         #notificationList,
         #disposalList {
             text-align: left;
@@ -71,10 +81,10 @@
             margin-bottom: 16px;
         }
 
-            .claim-card h3,
-            .record-card h3 {
-                margin-top: 0;
-            }
+        .claim-card h3,
+        .record-card h3 {
+            margin-top: 0;
+        }
 
         .info {
             margin: 8px 0;
@@ -88,6 +98,7 @@
             background: #fef3c7;
             color: #92400e;
             font-size: 13px;
+            margin-bottom: 10px;
         }
 
         .section-description {
@@ -132,12 +143,12 @@
         <h1>校園失物招領系統｜管理員後台</h1>
 
         <p class="subtitle">
-            管理認領申請、逾期提醒及報廢物品紀錄。
+            管理認領申請、刊登物品、逾期提醒及報廢物品紀錄。
         </p>
 
         <div id="alertBox" class="alert"></div>
 
-        <!-- 認領申請審核 -->
+        <!-- 一、認領申請審核 -->
         <h2>一、認領申請審核</h2>
 
         <div id="loadingText">
@@ -146,8 +157,19 @@
 
         <div id="claimList"></div>
 
-        <!-- 23天提醒紀錄 -->
-        <h2>二、23天逾期提醒紀錄</h2>
+        <!-- 二、已刊登物品管理 -->
+        <h2>二、已刊登物品管理</h2>
+
+        <p class="section-description">
+            檢視所有刊登物品，並可刪除不當或重複刊登的物品。
+        </p>
+
+        <div id="adminItemList">
+            正在載入刊登物品...
+        </div>
+
+        <!-- 三、23天提醒紀錄 -->
+        <h2>三、23天逾期提醒紀錄</h2>
 
         <p class="section-description">
             查看物品上架滿23天後建立的提醒紀錄。
@@ -157,8 +179,8 @@
             正在載入提醒紀錄...
         </div>
 
-        <!-- 30天報廢紀錄 -->
-        <h2>三、30天報廢物品紀錄</h2>
+        <!-- 四、30天報廢紀錄 -->
+        <h2>四、30天報廢物品紀錄</h2>
 
         <p class="section-description">
             查看物品上架滿30天後移轉至報廢清單的資料。
