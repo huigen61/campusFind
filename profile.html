@@ -9,9 +9,12 @@
     .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
     h2 { margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; font-size: 18px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; font-size: 14px; vertical-align: top; }
     th { background: #f8fafc; color: #475569; }
-    .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #e0f2fe; color: #0369a1; }
+    .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #e0f2fe; color: #0369a1; display: inline-block; }
+    .badge-rejected { background: #fee2e2; color: #991b1b; }
+    .badge-approved { background: #dcfce7; color: #166534; }
+    .reject-reason { color: #dc2626; font-weight: bold; }
   </style>
 </head>
 <body>
@@ -50,10 +53,11 @@
             <th>物品名稱</th>
             <th>特徵證明描述</th>
             <th>審核狀態</th>
+            <th>駁回原因</th>
           </tr>
         </thead>
         <tbody id="my-claim-list">
-          <tr><td colspan="4">載入中...</td></tr>
+          <tr><td colspan="5">載入中...</td></tr>
         </tbody>
       </table>
     </div>
@@ -83,6 +87,32 @@
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
     import { collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+    function escapeHtml(text) {
+      return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function renderReviewStatusBadge(rawStatus) {
+      const status = rawStatus || "Pending";
+      if (status === "Rejected" || status === "已駁回") {
+        return `<span class="badge badge-rejected">已駁回</span>`;
+      }
+      if (status === "Approved" || status === "已核准") {
+        return `<span class="badge badge-approved">已核准</span>`;
+      }
+      if (status === "Completed" || status === "已領取") {
+        return `<span class="badge badge-approved">已領取</span>`;
+      }
+      if (status === "Pending") {
+        return `<span class="badge">審核中</span>`;
+      }
+      return `<span class="badge">${escapeHtml(status)}</span>`;
+    }
+
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         alert("請先登入系統！");
@@ -100,27 +130,34 @@
         const d = doc.data();
         foundTbody.innerHTML += `
           <tr>
-            <td>${d.itemId || doc.id}</td>
-            <td>${d.itemName || d.name || "無"}</td>
-            <td>${d.category || "無"}</td>
-            <td>${d.location || d.foundLocation || "無"}</td>
-            <td>${d.storagePoint || d.storageOffice || "無"}</td>
-            <td><span class="badge">${d.status || "待認領"}</span></td>
+            <td>${escapeHtml(d.itemId || doc.id)}</td>
+            <td>${escapeHtml(d.itemName || d.name || "無")}</td>
+            <td>${escapeHtml(d.category || "無")}</td>
+            <td>${escapeHtml(d.location || d.foundLocation || "無")}</td>
+            <td>${escapeHtml(d.storagePoint || d.storageOffice || "無")}</td>
+            <td><span class="badge">${escapeHtml(d.status || "待認領")}</span></td>
           </tr>`;
       });
 
-      // 2. 讀取「我的認領申請」（已補上物品名稱欄位）
+      // 2. 讀取「我的認領申請」（顯示審核狀態與駁回原因）
       const claimSnap = await getDocs(query(collection(db, "claimRequests"), where("userId", "==", userId)));
       const claimTbody = document.getElementById("my-claim-list");
-      claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="4">尚無認領申請紀錄</td></tr>` : "";
+      claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="5">尚無認領申請紀錄</td></tr>` : "";
       claimSnap.forEach(doc => {
         const d = doc.data();
+        const statusVal = d.reviewStatus || d.status || "Pending";
+        const isRejected = statusVal === "Rejected" || statusVal === "已駁回";
+        const reasonCell = isRejected
+          ? `<span class="reject-reason">${escapeHtml(d.rejectReason || "管理員未填寫詳細原因")}</span>`
+          : "—";
+
         claimTbody.innerHTML += `
           <tr>
-            <td>${d.requestId || doc.id}</td>
-            <td>${d.itemName || d.name || "無"}</td>
-            <td>${d.proofDesc || d.description || "無"}</td>
-            <td><span class="badge">${d.reviewStatus || d.status || "審核中"}</span></td>
+            <td>${escapeHtml(d.requestId || doc.id)}</td>
+            <td>${escapeHtml(d.itemName || d.name || "無")}</td>
+            <td>${escapeHtml(d.proofDesc || d.description || "無")}</td>
+            <td>${renderReviewStatusBadge(statusVal)}</td>
+            <td>${reasonCell}</td>
           </tr>`;
       });
 
@@ -132,11 +169,11 @@
         const d = doc.data();
         lostTbody.innerHTML += `
           <tr>
-            <td>${d.reportId || doc.id}</td>
-            <td>${d.itemName || d.name || "無"}</td>
-            <td>${d.lostLocation || d.location || "無"}</td>
-            <td>${d.featureDesc || d.description || "無"}</td>
-            <td><span class="badge">${d.status || "協尋中"}</span></td>
+            <td>${escapeHtml(d.reportId || doc.id)}</td>
+            <td>${escapeHtml(d.itemName || d.name || "無")}</td>
+            <td>${escapeHtml(d.lostLocation || d.location || "無")}</td>
+            <td>${escapeHtml(d.featureDesc || d.description || "無")}</td>
+            <td><span class="badge">${escapeHtml(d.status || "協尋中")}</span></td>
           </tr>`;
       });
     });
