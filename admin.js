@@ -38,10 +38,15 @@ const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
 const alertBox = document.getElementById("alertBox");
 const loadingText = document.getElementById("loadingText");
 const claimList = document.getElementById("claimList");
+const claimSearchInput = document.getElementById("claimSearchInput");
+const clearClaimSearchBtn = document.getElementById("clearClaimSearchBtn");
 const adminItemList = document.getElementById("adminItemList");
 const overdueNotificationList = document.getElementById("overdueNotificationList");
 const matchNotificationList = document.getElementById("matchNotificationList");
 const disposalList = document.getElementById("disposalList");
+
+// 暫存認領申請資料供即時搜尋使用
+let allClaimRecords = [];
 
 // 切換三個功能區塊
 function initTabs() {
@@ -425,6 +430,112 @@ async function deleteFoundItem(itemDocId) {
     showAlert("已刪除該筆刊登物品。", "success");
 }
 
+// 依搜尋關鍵字渲染認領審核卡片
+function renderFilteredClaims() {
+    const keyword = (claimSearchInput?.value || "").trim().toLowerCase();
+    claimList.innerHTML = "";
+
+    if (allClaimRecords.length === 0) {
+        claimList.textContent = "目前沒有待審核或待領取的申請。";
+        return;
+    }
+
+    const filtered = allClaimRecords.filter(({ docId, claim, userData, itemData }) => {
+        if (!keyword) return true;
+        const itemTitle = itemData.itemName || itemData.name || claim.itemName || "";
+        const requestId = claim.requestId || docId || "";
+        const searchableText = [
+            itemTitle,
+            requestId,
+            claim.userId,
+            userData.name,
+            claim.applicantEmail,
+            userData.email,
+            claim.proofDesc,
+            claim.pickupSlot
+        ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+
+        return searchableText.includes(keyword);
+    });
+
+    if (filtered.length === 0) {
+        claimList.textContent = `找不到符合「${claimSearchInput.value.trim()}」的認領申請。`;
+        return;
+    }
+
+    for (const { docId, claim, userData, itemData } of filtered) {
+        const card = document.createElement("div");
+        card.className = "claim-card";
+
+        const title = document.createElement("h3");
+        title.textContent =
+            itemData.itemName || itemData.name || claim.itemName || "未命名物品";
+
+        card.appendChild(title);
+
+        addInfo(card, "申請編號", claim.requestId || docId);
+        addInfo(card, "學號", claim.userId);
+        addInfo(card, "姓名", userData.name);
+
+        addInfo(
+            card,
+            "電子郵件",
+            maskEmail(userData.email || claim.applicantEmail)
+        );
+
+        addInfo(card, "認領證明", claim.proofDesc);
+        addInfo(card, "預約時段", claim.pickupSlot);
+
+        const status = document.createElement("span");
+        status.className = "status";
+
+        if (claim.reviewStatus === "Pending") {
+            status.textContent = "待審核";
+        } else {
+            status.textContent = "已核准，等待領取";
+        }
+
+        card.appendChild(status);
+
+        if (claim.reviewStatus === "Pending") {
+            addButton(card, "核准認領", "approve-btn", () =>
+                updateClaim(docId, "approve")
+            );
+
+            addButton(
+                card,
+                "駁回申請",
+                "reject-btn",
+                (reason) => updateClaim(docId, "reject", reason),
+                {
+                    beforeConfirm: () => {
+                        const input = prompt("請輸入駁回原因（此原因將顯示於使用者個人專區）：");
+                        if (input === null) return null;
+                        const trimmed = input.trim();
+                        if (!trimmed) {
+                            alert("請輸入駁回原因後再送出。");
+                            return null;
+                        }
+                        return trimmed;
+                    },
+                    confirmMessage: "確定要駁回這筆認領申請嗎？駁回後物品將恢復待認領。"
+                }
+            );
+        }
+
+        if (claim.reviewStatus === "Approved") {
+            addButton(card, "現場領取完成", "approve-btn", () =>
+                updateClaim(docId, "complete")
+            );
+        }
+
+        claimList.appendChild(card);
+    }
+}
+
 async function loadClaims() {
     try {
         loadingText.style.display = "block";
@@ -438,10 +549,7 @@ async function loadClaims() {
         const snapshot = await getDocs(q);
         loadingText.style.display = "none";
 
-        if (snapshot.empty) {
-            claimList.textContent = "目前沒有待審核或待領取的申請。";
-            return;
-        }
+        const records = [];
 
         for (const docSnap of snapshot.docs) {
             const claim = docSnap.data();
@@ -469,73 +577,16 @@ async function loadClaims() {
                 }
             }
 
-            const card = document.createElement("div");
-            card.className = "claim-card";
-
-            const title = document.createElement("h3");
-            title.textContent =
-                itemData.itemName || itemData.name || claim.itemName || "未命名物品";
-
-            card.appendChild(title);
-
-            addInfo(card, "申請編號", claim.requestId || docSnap.id);
-            addInfo(card, "學號", claim.userId);
-            addInfo(card, "姓名", userData.name);
-
-            addInfo(
-                card,
-                "電子郵件",
-                maskEmail(userData.email || claim.applicantEmail)
-            );
-
-            addInfo(card, "認領證明", claim.proofDesc);
-            addInfo(card, "預約時段", claim.pickupSlot);
-
-            const status = document.createElement("span");
-            status.className = "status";
-
-            if (claim.reviewStatus === "Pending") {
-                status.textContent = "待審核";
-            } else {
-                status.textContent = "已核准，等待領取";
-            }
-
-            card.appendChild(status);
-
-            if (claim.reviewStatus === "Pending") {
-                addButton(card, "核准認領", "approve-btn", () =>
-                    updateClaim(docSnap.id, "approve")
-                );
-
-                addButton(
-                    card,
-                    "駁回申請",
-                    "reject-btn",
-                    (reason) => updateClaim(docSnap.id, "reject", reason),
-                    {
-                        beforeConfirm: () => {
-                            const input = prompt("請輸入駁回原因（此原因將顯示於使用者個人專區）：");
-                            if (input === null) return null;
-                            const trimmed = input.trim();
-                            if (!trimmed) {
-                                alert("請輸入駁回原因後再送出。");
-                                return null;
-                            }
-                            return trimmed;
-                        },
-                        confirmMessage: "確定要駁回這筆認領申請嗎？駁回後物品將恢復待認領。"
-                    }
-                );
-            }
-
-            if (claim.reviewStatus === "Approved") {
-                addButton(card, "現場領取完成", "approve-btn", () =>
-                    updateClaim(docSnap.id, "complete")
-                );
-            }
-
-            claimList.appendChild(card);
+            records.push({
+                docId: docSnap.id,
+                claim,
+                userData,
+                itemData
+            });
         }
+
+        allClaimRecords = records;
+        renderFilteredClaims();
 
     } catch (error) {
         console.error("讀取認領申請失敗：", error);
@@ -543,6 +594,13 @@ async function loadClaims() {
         claimList.textContent = "讀取認領申請失敗：" + error.message;
     }
 }
+
+claimSearchInput?.addEventListener("input", renderFilteredClaims);
+clearClaimSearchBtn?.addEventListener("click", () => {
+    claimSearchInput.value = "";
+    renderFilteredClaims();
+    claimSearchInput.focus();
+});
 
 async function loadFoundItems() {
     try {
@@ -618,7 +676,6 @@ function renderNotificationCards(container, records, emptyMessage) {
     }
 }
 
-// 23天提醒與配對成功通知分區
 async function loadNotifications() {
     try {
         overdueNotificationList.textContent = "正在載入23天提醒通知紀錄...";
@@ -667,7 +724,6 @@ async function loadNotifications() {
     }
 }
 
-// 30天一般物品報廢
 async function loadDisposalRecords() {
     try {
         disposalList.textContent = "正在載入報廢紀錄...";
