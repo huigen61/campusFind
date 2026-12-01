@@ -77,6 +77,11 @@
         button:hover {
             background: #1d4ed8;
         }
+
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 
@@ -136,7 +141,7 @@
             </select>
         </div>
 
-        <button type="submit">刊登拾獲物</button>
+        <button type="submit" id="submit-btn">刊登拾獲物</button>
 
     </form>
 
@@ -146,12 +151,18 @@
     import {
         collection,
         addDoc,
+        getDocs,
+        updateDoc,
+        doc,
+        query,
+        where,
         serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
 
     const foundForm = document.getElementById("found-form");
+    const submitBtn = document.getElementById("submit-btn");
     const itemCategorySelect = document.getElementById("item-category");
     const categoryHint = document.getElementById("category-hint");
     const foundDateInput = document.getElementById("found-date");
@@ -228,7 +239,11 @@
             return;
         }
 
+        submitBtn.disabled = true;
+        submitBtn.textContent = "刊登並比對協尋清單中...";
+
         try {
+            // 1. 新增拾獲物資料（保留原本統一的「待認領」狀態）
             await addDoc(collection(db, "foundItems"), {
                 userId: userId,
                 itemName: itemName,
@@ -241,7 +256,44 @@
                 createdAt: serverTimestamp()
             });
 
-            alert("拾獲物刊登成功！");
+            // 2. 自動比對「協尋中」的遺失物並更新狀態＋發送通知
+            let matchedCount = 0;
+            const lostSnap = await getDocs(
+                query(collection(db, "lostReports"), where("status", "==", "協尋中"))
+            );
+
+            const keyword = itemName.toLowerCase();
+
+            for (const lostDoc of lostSnap.docs) {
+                const lostData = lostDoc.data();
+                const lostName = (lostData.itemName || lostData.name || "").toLowerCase();
+
+                if (lostName && (lostName.includes(keyword) || keyword.includes(lostName))) {
+                    matchedCount++;
+
+                    // 將協尋狀態改為「已配對到疑似物品」
+                    await updateDoc(doc(db, "lostReports", lostDoc.id), {
+                        status: "已配對到疑似物品"
+                    });
+
+                    // 發送系統小鈴鐺通知給遺失者
+                    if (lostData.userId) {
+                        await addDoc(collection(db, "notifications"), {
+                            userId: lostData.userId,
+                            type: "遺失物配對通知",
+                            content: `您協尋的「${lostData.itemName || lostData.name}」已有相似拾獲物「${itemName}」（拾獲地點：${location}）上架，請前往失物列表查看並提出認領！`,
+                            isRead: false,
+                            createdAt: serverTimestamp()
+                        });
+                    }
+                }
+            }
+
+            if (matchedCount > 0) {
+                alert(`拾獲物刊登成功！\n系統已自動配對到 ${matchedCount} 筆相似的遺失協尋，並發送系統通知給失主。`);
+            } else {
+                alert("拾獲物刊登成功！");
+            }
 
             foundForm.reset();
             initDateLimit();
@@ -250,6 +302,9 @@
         } catch (error) {
             console.error("新增失敗：", error);
             alert("刊登失敗，請稍後再試！");
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "刊登拾獲物";
         }
     });
 </script>
