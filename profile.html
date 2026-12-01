@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <title>個人專區 - 校園失物招領系統</title>
   <style>
-    body { margin: 0; font-family: "Microsoft JhengHei", sans-serif; background: #f1f5f9; color: #1e293b; }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; }
     .container { max-width: 960px; margin: 30px auto; padding: 0 20px; }
     .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
     h2 { margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; font-size: 18px; }
@@ -15,6 +16,74 @@
     .badge-rejected { background: #fee2e2; color: #991b1b; }
     .badge-approved { background: #dcfce7; color: #166534; }
     .reject-reason { color: #dc2626; font-weight: bold; }
+    .edit-btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .edit-btn:hover { background: #1d4ed8; }
+    .time-note { display: block; margin-top: 4px; font-size: 11px; color: #64748b; }
+
+    /* 編輯視窗 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 16px; font-size: 18px; color: #1e293b; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: bold; color: #475569; }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .form-group textarea { min-height: 85px; resize: vertical; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+    .btn-cancel {
+      padding: 9px 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      color: #334155;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-save {
+      padding: 9px 18px;
+      border: none;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-save:disabled { background: #94a3b8; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -35,10 +104,11 @@
             <th>拾獲地點</th>
             <th>保管據點</th>
             <th>目前狀態</th>
+            <th>操作（24小時內可修改）</th>
           </tr>
         </thead>
         <tbody id="my-found-list">
-          <tr><td colspan="6">載入中...</td></tr>
+          <tr><td colspan="7">載入中...</td></tr>
         </tbody>
       </table>
     </div>
@@ -82,10 +152,95 @@
     </div>
   </div>
 
+  <!-- 編輯刊登內容 Modal -->
+  <div id="editModalBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal">
+      <h3>修改拾獲物刊登內容（限刊登 24 小時內）</h3>
+      <form id="editFoundForm">
+        <input type="hidden" id="editDocId" />
+
+        <div class="form-group">
+          <label for="editItemName">物品名稱</label>
+          <input type="text" id="editItemName" required />
+        </div>
+
+        <div class="form-group">
+          <label for="editCategory">物品類別</label>
+          <select id="editCategory" required>
+            <option value="">請選擇類別</option>
+            <option value="錢包">錢包</option>
+            <option value="3C產品">3C產品</option>
+            <option value="證件">證件</option>
+            <option value="生活用品">生活用品</option>
+            <option value="衣物">衣物</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="editLocation">拾獲地點</label>
+          <input type="text" id="editLocation" required />
+        </div>
+
+        <div class="form-group">
+          <label for="editDate">拾獲日期</label>
+          <input type="date" id="editDate" required />
+        </div>
+
+        <div class="form-group">
+          <label for="editDescription">物品描述</label>
+          <textarea id="editDescription"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="editStoragePoint">保管據點</label>
+          <select id="editStoragePoint" required>
+            <option value="">請選擇保管據點</option>
+            <option value="學務處">學務處</option>
+            <option value="教官室">教官室</option>
+            <option value="圖書館服務台">圖書館服務台</option>
+          </select>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="cancelEditBtn" class="btn-cancel">取消</button>
+          <button type="submit" id="saveEditBtn" class="btn-save">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script type="module">
     import { db, auth } from "./firebase.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-    import { collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import {
+      collection,
+      query,
+      where,
+      getDocs,
+      doc,
+      getDoc,
+      updateDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+    const EDITABLE_STATUSES = ["待認領"];
+
+    const editModalBackdrop = document.getElementById("editModalBackdrop");
+    const editFoundForm = document.getElementById("editFoundForm");
+    const editDocIdInput = document.getElementById("editDocId");
+    const editItemNameInput = document.getElementById("editItemName");
+    const editCategoryInput = document.getElementById("editCategory");
+    const editLocationInput = document.getElementById("editLocation");
+    const editDateInput = document.getElementById("editDate");
+    const editDescriptionInput = document.getElementById("editDescription");
+    const editStoragePointInput = document.getElementById("editStoragePoint");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+    const saveEditBtn = document.getElementById("saveEditBtn");
+
+    let currentUserId = "";
+    let foundItemsMap = new Map();
 
     function escapeHtml(text) {
       return String(text ?? "")
@@ -94,6 +249,55 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+    }
+
+    function getTodayDateString() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function parseCreatedTime(item) {
+      if (item?.createdAt?.toDate) {
+        return item.createdAt.toDate();
+      }
+      if (item?.createdAt instanceof Date) {
+        return item.createdAt;
+      }
+      if (typeof item?.createdAt === "string" || typeof item?.createdAt === "number") {
+        const d = new Date(item.createdAt);
+        if (!isNaN(d.getTime())) return d;
+      }
+      if (item?.date) {
+        const d = new Date(`${item.date}T00:00:00`);
+        if (!isNaN(d.getTime())) return d;
+      }
+      return null;
+    }
+
+    function getEditableInfo(item) {
+      const status = item.status || "待認領";
+      if (!EDITABLE_STATUSES.includes(status)) {
+        return { canEdit: false, note: "非待認領狀態不可修改" };
+      }
+
+      const createdDate = parseCreatedTime(item);
+      if (!createdDate) {
+        return { canEdit: false, note: "無法確認刊登時間" };
+      }
+
+      const elapsedMs = Date.now() - createdDate.getTime();
+      if (elapsedMs < 0) {
+        return { canEdit: true, note: "24 小時內可修改" };
+      }
+      if (elapsedMs <= ONE_DAY_MS) {
+        const remainingHours = Math.max(1, Math.ceil((ONE_DAY_MS - elapsedMs) / (60 * 60 * 1000)));
+        return { canEdit: true, note: `剩餘約 ${remainingHours} 小時可修改` };
+      }
+
+      return { canEdit: false, note: "已超過 24 小時修改期限" };
     }
 
     function renderReviewStatusBadge(rawStatus) {
@@ -113,6 +317,148 @@
       return `<span class="badge">${escapeHtml(status)}</span>`;
     }
 
+    async function loadMyFoundItems(userId) {
+      const foundSnap = await getDocs(query(collection(db, "foundItems"), where("userId", "==", userId)));
+      const foundTbody = document.getElementById("my-found-list");
+      foundItemsMap.clear();
+
+      if (foundSnap.empty) {
+        foundTbody.innerHTML = `<tr><td colspan="7">尚無刊登紀錄</td></tr>`;
+        return;
+      }
+
+      foundTbody.innerHTML = "";
+      foundSnap.forEach(docSnap => {
+        const d = docSnap.data();
+        foundItemsMap.set(docSnap.id, d);
+
+        const editInfo = getEditableInfo(d);
+        const actionHtml = editInfo.canEdit
+          ? `<button type="button" class="edit-btn" data-edit-id="${escapeHtml(docSnap.id)}">修改內容</button><span class="time-note">${escapeHtml(editInfo.note)}</span>`
+          : `<span class="time-note">${escapeHtml(editInfo.note)}</span>`;
+
+        foundTbody.innerHTML += `
+          <tr>
+            <td>${escapeHtml(d.itemId || docSnap.id)}</td>
+            <td>${escapeHtml(d.itemName || d.name || "無")}</td>
+            <td>${escapeHtml(d.category || "無")}</td>
+            <td>${escapeHtml(d.location || d.foundLocation || "無")}</td>
+            <td>${escapeHtml(d.storagePoint || d.storageOffice || "無")}</td>
+            <td><span class="badge">${escapeHtml(d.status || "待認領")}</span></td>
+            <td>${actionHtml}</td>
+          </tr>`;
+      });
+
+      foundTbody.querySelectorAll("[data-edit-id]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          openEditModal(btn.getAttribute("data-edit-id"));
+        });
+      });
+    }
+
+    function openEditModal(docId) {
+      const item = foundItemsMap.get(docId);
+      if (!item) return;
+
+      const editInfo = getEditableInfo(item);
+      if (!editInfo.canEdit) {
+        alert(`目前無法修改此筆刊登（${editInfo.note}）。`);
+        return;
+      }
+
+      const todayStr = getTodayDateString();
+      editDocIdInput.value = docId;
+      editItemNameInput.value = item.itemName || item.name || "";
+      editCategoryInput.value = item.category || "";
+      editLocationInput.value = item.location || item.foundLocation || "";
+      editDateInput.max = todayStr;
+      editDateInput.value = item.date || todayStr;
+      editDescriptionInput.value = item.description || item.features || "";
+      editStoragePointInput.value = item.storagePoint || item.storageOffice || "";
+
+      editModalBackdrop.classList.add("open");
+      editModalBackdrop.setAttribute("aria-hidden", "false");
+    }
+
+    function closeEditModal() {
+      editModalBackdrop.classList.remove("open");
+      editModalBackdrop.setAttribute("aria-hidden", "true");
+      editFoundForm.reset();
+    }
+
+    cancelEditBtn.addEventListener("click", closeEditModal);
+    editModalBackdrop.addEventListener("click", (e) => {
+      if (e.target === editModalBackdrop) {
+        closeEditModal();
+      }
+    });
+
+    editFoundForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const docId = editDocIdInput.value;
+      const itemName = editItemNameInput.value.trim();
+      const category = editCategoryInput.value;
+      const location = editLocationInput.value.trim();
+      const date = editDateInput.value;
+      const description = editDescriptionInput.value.trim();
+      const storagePoint = editStoragePointInput.value;
+      const todayStr = getTodayDateString();
+
+      if (!docId || !itemName || !category || !location || !date || !storagePoint) {
+        alert("請完整填寫所有必填欄位！");
+        return;
+      }
+
+      if (date > todayStr) {
+        alert(`拾獲日期不可晚於今天（${todayStr}）！`);
+        editDateInput.value = todayStr;
+        return;
+      }
+
+      saveEditBtn.disabled = true;
+      saveEditBtn.textContent = "儲存中...";
+
+      try {
+        const itemRef = doc(db, "foundItems", docId);
+        const latestSnap = await getDoc(itemRef);
+
+        if (!latestSnap.exists()) {
+          throw new Error("找不到該筆刊登物品，可能已被刪除。");
+        }
+
+        const latestData = latestSnap.data();
+        if (latestData.userId !== currentUserId) {
+          throw new Error("只能修改自己刊登的物品。");
+        }
+
+        const editInfo = getEditableInfo(latestData);
+        if (!editInfo.canEdit) {
+          throw new Error(`無法儲存：${editInfo.note}。`);
+        }
+
+        await updateDoc(itemRef, {
+          itemName: itemName,
+          category: category,
+          location: location,
+          date: date,
+          description: description,
+          storagePoint: storagePoint,
+          updatedAt: serverTimestamp()
+        });
+
+        alert("刊登內容已更新！");
+        closeEditModal();
+        await loadMyFoundItems(currentUserId);
+      } catch (err) {
+        console.error("更新刊登失敗：", err);
+        alert(err.message || "更新失敗，請稍後再試！");
+      } finally {
+        saveEditBtn.disabled = false;
+        saveEditBtn.textContent = "儲存變更";
+      }
+    });
+
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         alert("請先登入系統！");
@@ -121,30 +467,17 @@
       }
 
       const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
+      currentUserId = userId;
 
-      // 1. 讀取「我刊登的拾獲物品」（對齊 found.html 的欄位名稱）
-      const foundSnap = await getDocs(query(collection(db, "foundItems"), where("userId", "==", userId)));
-      const foundTbody = document.getElementById("my-found-list");
-      foundTbody.innerHTML = foundSnap.empty ? `<tr><td colspan="6">尚無刊登紀錄</td></tr>` : "";
-      foundSnap.forEach(doc => {
-        const d = doc.data();
-        foundTbody.innerHTML += `
-          <tr>
-            <td>${escapeHtml(d.itemId || doc.id)}</td>
-            <td>${escapeHtml(d.itemName || d.name || "無")}</td>
-            <td>${escapeHtml(d.category || "無")}</td>
-            <td>${escapeHtml(d.location || d.foundLocation || "無")}</td>
-            <td>${escapeHtml(d.storagePoint || d.storageOffice || "無")}</td>
-            <td><span class="badge">${escapeHtml(d.status || "待認領")}</span></td>
-          </tr>`;
-      });
+      // 1. 讀取「我刊登的拾獲物品」（24 小時內可修改）
+      await loadMyFoundItems(userId);
 
       // 2. 讀取「我的認領申請」（顯示審核狀態與駁回原因）
       const claimSnap = await getDocs(query(collection(db, "claimRequests"), where("userId", "==", userId)));
       const claimTbody = document.getElementById("my-claim-list");
       claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="5">尚無認領申請紀錄</td></tr>` : "";
-      claimSnap.forEach(doc => {
-        const d = doc.data();
+      claimSnap.forEach(docSnap => {
+        const d = docSnap.data();
         const statusVal = d.reviewStatus || d.status || "Pending";
         const isRejected = statusVal === "Rejected" || statusVal === "已駁回";
         const reasonCell = isRejected
@@ -153,7 +486,7 @@
 
         claimTbody.innerHTML += `
           <tr>
-            <td>${escapeHtml(d.requestId || doc.id)}</td>
+            <td>${escapeHtml(d.requestId || docSnap.id)}</td>
             <td>${escapeHtml(d.itemName || d.name || "無")}</td>
             <td>${escapeHtml(d.proofDesc || d.description || "無")}</td>
             <td>${renderReviewStatusBadge(statusVal)}</td>
@@ -165,11 +498,11 @@
       const lostSnap = await getDocs(query(collection(db, "lostReports"), where("userId", "==", userId)));
       const lostTbody = document.getElementById("my-lost-list");
       lostTbody.innerHTML = lostSnap.empty ? `<tr><td colspan="5">尚無協尋登記</td></tr>` : "";
-      lostSnap.forEach(doc => {
-        const d = doc.data();
+      lostSnap.forEach(docSnap => {
+        const d = docSnap.data();
         lostTbody.innerHTML += `
           <tr>
-            <td>${escapeHtml(d.reportId || doc.id)}</td>
+            <td>${escapeHtml(d.reportId || docSnap.id)}</td>
             <td>${escapeHtml(d.itemName || d.name || "無")}</td>
             <td>${escapeHtml(d.lostLocation || d.location || "無")}</td>
             <td>${escapeHtml(d.featureDesc || d.description || "無")}</td>
