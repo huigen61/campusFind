@@ -38,7 +38,6 @@ const claimList = document.getElementById("claimList");
 const notificationList = document.getElementById("notificationList");
 const disposalList = document.getElementById("disposalList");
 
-// 若 HTML 尚未放物品管理列表容器，自動建立一個接在報廢紀錄下方
 function getAdminItemListContainer() {
     let container = document.getElementById("adminItemList");
     if (!container) {
@@ -61,14 +60,12 @@ function getAdminItemListContainer() {
 
 const adminItemList = getAdminItemListContainer();
 
-// 顯示提示訊息
 function showAlert(message, type = "error") {
     alertBox.textContent = message;
     alertBox.className = `alert alert-${type}`;
     alertBox.style.display = "block";
 }
 
-// 隱藏部分電子郵件
 function maskEmail(email) {
     if (!email || !email.includes("@")) {
         return "未提供";
@@ -78,7 +75,6 @@ function maskEmail(email) {
     return parts[0].substring(0, 4) + "****@" + parts[1];
 }
 
-// 建立資料文字
 function addInfo(card, label, value) {
     const p = document.createElement("p");
     p.className = "info";
@@ -86,7 +82,6 @@ function addInfo(card, label, value) {
     card.appendChild(p);
 }
 
-// 建立按鈕（支援在執行前取得輸入值，例如駁回原因）
 function addButton(card, text, className, callback, options = {}) {
     const button = document.createElement("button");
 
@@ -126,7 +121,6 @@ function addButton(card, text, className, callback, options = {}) {
     card.appendChild(button);
 }
 
-// 取得日期
 function getPostDate(value) {
     if (!value) {
         return null;
@@ -149,7 +143,6 @@ function getPostDate(value) {
     return date;
 }
 
-// 計算上架天數
 function getDaysSincePost(postDate) {
     const date = getPostDate(postDate);
 
@@ -165,7 +158,6 @@ function getDaysSincePost(postDate) {
     );
 }
 
-// 建立報廢批次編號
 function getDisposalBatchId(date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -173,7 +165,6 @@ function getDisposalBatchId(date) {
     return `D${year}${month}-B01`;
 }
 
-// 日期格式：YYYY/MM/DD
 function formatDate(date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -182,7 +173,6 @@ function formatDate(date) {
     return `${year}/${month}/${day}`;
 }
 
-// 顯示 Firestore 日期
 function formatTimestamp(value) {
     const date = getPostDate(value);
 
@@ -193,7 +183,6 @@ function formatTimestamp(value) {
     return date.toLocaleString("zh-TW");
 }
 
-// 23天提醒及30天報廢處理
 async function checkOverdueItems() {
     const itemsQuery = query(
         collection(db, COLLECTION_ITEMS),
@@ -220,7 +209,6 @@ async function checkOverdueItems() {
 
         const itemRef = doc(db, COLLECTION_ITEMS, itemId);
 
-        // 上架滿23天，建立提醒
         if (days >= 23 && item.userId) {
             const noticeId = itemId + "_23day";
 
@@ -251,7 +239,6 @@ async function checkOverdueItems() {
             });
         }
 
-        // 上架滿30天，加入報廢批次
         if (days >= 30) {
             const batchId = getDisposalBatchId(today);
 
@@ -274,7 +261,6 @@ async function checkOverdueItems() {
 
                 const latestItem = currentItem.data();
 
-                // 報廢物品資料
                 const disposalItem = {
                     itemId: itemId,
                     itemName: latestItem.name || "",
@@ -287,12 +273,10 @@ async function checkOverdueItems() {
                 };
 
                 if (batchSnap.exists()) {
-                    // 已有批次：將物品加入原本批次
                     transaction.update(disposalRef, {
                         items: arrayUnion(disposalItem)
                     });
                 } else {
-                    // 沒有批次：建立新批次
                     const scheduledDate = new Date(today);
                     scheduledDate.setDate(
                         scheduledDate.getDate() + 7
@@ -306,7 +290,6 @@ async function checkOverdueItems() {
                     });
                 }
 
-                // 將原物品改為已報廢
                 transaction.update(itemRef, {
                     status: STATUS_DISPOSED,
                     disposedAt: serverTimestamp()
@@ -316,7 +299,6 @@ async function checkOverdueItems() {
     }
 }
 
-// 更新認領申請及物品狀態（駁回時需標註原因）
 async function updateClaim(claimDocId, action, rejectReason = "") {
     const trimmedReason = (rejectReason || "").trim();
 
@@ -348,7 +330,6 @@ async function updateClaim(claimDocId, action, rejectReason = "") {
 
         const item = itemSnap.data();
 
-        // 核准或駁回
         if (action === "approve" || action === "reject") {
             if (claim.reviewStatus !== "Pending") {
                 throw new Error("此申請已經審核，無法重複操作。");
@@ -382,7 +363,6 @@ async function updateClaim(claimDocId, action, rejectReason = "") {
             }
         }
 
-        // 現場領取完成
         if (action === "complete") {
             if (claim.reviewStatus !== "Approved") {
                 throw new Error("只有已核准的申請才能完成領取。");
@@ -404,14 +384,13 @@ async function updateClaim(claimDocId, action, rejectReason = "") {
 
     const messages = {
         approve: "認領申請已核准，物品已改為待領取。",
-        reject: `認領申請已駁回（原因：${trimmedReason}），物品已恢復待認領。`,
+        reject: `認領申請已駁回（原因：${trimmedReason}），物品已恢復待認領並可重新申請。`,
         complete: "現場領取完成，物品已改為已領取。"
     };
 
     showAlert(messages[action], "success");
 }
 
-// 管理員刪除他人刊登的拾獲物品
 async function deleteFoundItem(itemDocId) {
     if (!itemDocId) {
         throw new Error("缺少物品編號，無法刪除。");
@@ -430,13 +409,10 @@ async function deleteFoundItem(itemDocId) {
     showAlert("已刪除該筆刊登物品。", "success");
 }
 
-// 載入待審核及待領取申請
 async function loadClaims() {
     try {
         loadingText.style.display = "block";
         claimList.innerHTML = "";
-
-        console.log("開始讀取認領申請");
 
         const q = query(
             collection(db, COLLECTION_CLAIMS),
@@ -444,9 +420,6 @@ async function loadClaims() {
         );
 
         const snapshot = await getDocs(q);
-
-        console.log("認領申請讀取完成，共", snapshot.size, "筆");
-
         loadingText.style.display = "none";
 
         if (snapshot.empty) {
@@ -460,7 +433,6 @@ async function loadClaims() {
             let userData = {};
             let itemData = {};
 
-            // 讀取申請者資料
             if (claim.userId) {
                 const userSnap = await getDoc(
                     doc(db, COLLECTION_USERS, claim.userId)
@@ -471,7 +443,6 @@ async function loadClaims() {
                 }
             }
 
-            // 讀取拾獲物品資料
             if (claim.itemId) {
                 const itemSnap = await getDoc(
                     doc(db, COLLECTION_ITEMS, claim.itemId)
@@ -482,7 +453,6 @@ async function loadClaims() {
                 }
             }
 
-            // 建立申請卡片
             const card = document.createElement("div");
             card.className = "claim-card";
 
@@ -492,7 +462,6 @@ async function loadClaims() {
 
             card.appendChild(title);
 
-            // 顯示申請資料
             addInfo(card, "申請編號", claim.requestId || docSnap.id);
             addInfo(card, "學號", claim.userId);
             addInfo(card, "姓名", userData.name);
@@ -506,7 +475,6 @@ async function loadClaims() {
             addInfo(card, "認領證明", claim.proofDesc);
             addInfo(card, "預約時段", claim.pickupSlot);
 
-            // 顯示目前狀態
             const status = document.createElement("span");
             status.className = "status";
 
@@ -518,7 +486,6 @@ async function loadClaims() {
 
             card.appendChild(status);
 
-            // 待審核：核准或駁回（駁回時輸入原因）
             if (claim.reviewStatus === "Pending") {
                 addButton(card, "核准認領", "approve-btn", () =>
                     updateClaim(docSnap.id, "approve")
@@ -540,12 +507,11 @@ async function loadClaims() {
                             }
                             return trimmed;
                         },
-                        confirmMessage: "確定要駁回這筆認領申請嗎？"
+                        confirmMessage: "確定要駁回這筆認領申請嗎？駁回後物品將恢復待認領。"
                     }
                 );
             }
 
-            // 已核准：現場領取完成
             if (claim.reviewStatus === "Approved") {
                 addButton(card, "現場領取完成", "approve-btn", () =>
                     updateClaim(docSnap.id, "complete")
@@ -562,7 +528,6 @@ async function loadClaims() {
     }
 }
 
-// 載入所有刊登物品，供管理員刪除他人刊登的物品
 async function loadFoundItems() {
     try {
         adminItemList.textContent = "正在載入刊登物品...";
@@ -609,18 +574,13 @@ async function loadFoundItems() {
     }
 }
 
-// 載入23天提醒紀錄
 async function loadNotifications() {
     try {
         notificationList.textContent = "正在載入提醒紀錄...";
 
-        console.log("開始讀取 notifications");
-
         const snapshot = await getDocs(
             collection(db, COLLECTION_NOTIFICATIONS)
         );
-
-        console.log("提醒紀錄讀取完成，共", snapshot.size, "筆");
 
         notificationList.innerHTML = "";
 
@@ -661,18 +621,13 @@ async function loadNotifications() {
     }
 }
 
-// 載入30天報廢紀錄
 async function loadDisposalRecords() {
     try {
         disposalList.textContent = "正在載入報廢紀錄...";
 
-        console.log("開始讀取 disposalLists");
-
         const snapshot = await getDocs(
             collection(db, COLLECTION_DISPOSAL)
         );
-
-        console.log("報廢紀錄讀取完成，共", snapshot.size, "個批次");
 
         disposalList.innerHTML = "";
 
@@ -731,7 +686,6 @@ async function loadDisposalRecords() {
     }
 }
 
-// 檢查目前登入者是否為管理員
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
         alert("請先登入管理員帳號！");
@@ -753,24 +707,11 @@ onAuthStateChanged(auth, async (user) => {
             return;
         }
 
-        console.log("管理員驗證成功");
-
-        // 檢查逾期物品
-        console.log("開始檢查逾期物品");
         await checkOverdueItems();
-        console.log("逾期物品檢查完成");
 
-        // 各區塊分開載入
-        console.log("開始載入認領申請");
         loadClaims();
-
-        console.log("開始載入刊登物品");
         loadFoundItems();
-
-        console.log("開始載入提醒紀錄");
         loadNotifications();
-
-        console.log("開始載入報廢紀錄");
         loadDisposalRecords();
 
     } catch (error) {
