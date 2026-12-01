@@ -158,6 +158,31 @@ function getPostDate(value) {
     return date;
 }
 
+// 取得排序用的時間戳記（毫秒），抓不到則回傳 0
+function getSortTime(value) {
+    if (!value) return 0;
+
+    if (typeof value.toMillis === "function") {
+        return value.toMillis();
+    }
+    if (typeof value.toDate === "function") {
+        const d = value.toDate();
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+    }
+    if (value instanceof Date) {
+        return isNaN(value.getTime()) ? 0 : value.getTime();
+    }
+    if (typeof value === "number") {
+        return isNaN(value) ? 0 : value;
+    }
+    if (typeof value === "string") {
+        const normalized = value.trim().replace(/\//g, "-");
+        const d = new Date(normalized);
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+    }
+    return 0;
+}
+
 function getDaysSincePost(postDate) {
     const date = getPostDate(postDate);
 
@@ -290,6 +315,7 @@ async function checkOverdueItems() {
                     foundLocation: latestItem.location || latestItem.foundLocation || "",
                     storageOffice: latestItem.storagePoint || latestItem.storageOffice || "",
                     postDate: latestItem.postDate || latestItem.createdAt || latestItem.date || "",
+                    disposedAt: new Date().toISOString(),
                     status: STATUS_DISPOSED
                 };
 
@@ -676,6 +702,7 @@ function renderNotificationCards(container, records, emptyMessage) {
     }
 }
 
+// 23天提醒與配對成功通知分區（依最新日期由新到舊排列）
 async function loadNotifications() {
     try {
         overdueNotificationList.textContent = "正在載入23天提醒通知紀錄...";
@@ -686,8 +713,8 @@ async function loadNotifications() {
         );
 
         const sortedDocs = snapshot.docs.sort((a, b) => {
-            const timeA = (a.data().sentTime || a.data().createdAt)?.toMillis?.() || 0;
-            const timeB = (b.data().sentTime || b.data().createdAt)?.toMillis?.() || 0;
+            const timeA = getSortTime(a.data().sentTime || a.data().createdAt);
+            const timeB = getSortTime(b.data().sentTime || b.data().createdAt);
             return timeB - timeA;
         });
 
@@ -724,6 +751,7 @@ async function loadNotifications() {
     }
 }
 
+// 30天一般物品報廢（依最新日期由新到舊排列，日期越靠近現在越在上面）
 async function loadDisposalRecords() {
     try {
         disposalList.textContent = "正在載入報廢紀錄...";
@@ -739,7 +767,7 @@ async function loadDisposalRecords() {
             return;
         }
 
-        let renderedAnyBatch = false;
+        const batchEntries = [];
 
         for (const batchDoc of snapshot.docs) {
             const batch = batchDoc.data();
@@ -750,8 +778,43 @@ async function loadDisposalRecords() {
                 continue;
             }
 
-            renderedAnyBatch = true;
+            const sortedGeneralItems = [...generalItems].sort((a, b) => {
+                const timeA = getSortTime(a.disposedAt || a.postDate || a.createdAt || a.date);
+                const timeB = getSortTime(b.disposedAt || b.postDate || b.createdAt || b.date);
+                return timeB - timeA;
+            });
 
+            const latestItemTime = sortedGeneralItems.length > 0
+                ? getSortTime(
+                    sortedGeneralItems[0].disposedAt ||
+                    sortedGeneralItems[0].postDate ||
+                    sortedGeneralItems[0].createdAt ||
+                    sortedGeneralItems[0].date
+                )
+                : 0;
+
+            const batchTime = Math.max(
+                getSortTime(batch.createDate),
+                getSortTime(batch.scheduledDate),
+                latestItemTime
+            );
+
+            batchEntries.push({
+                batchDoc,
+                batch,
+                generalItems: sortedGeneralItems,
+                batchTime
+            });
+        }
+
+        batchEntries.sort((a, b) => b.batchTime - a.batchTime);
+
+        if (batchEntries.length === 0) {
+            disposalList.textContent = "目前沒有30天一般物品報廢紀錄。";
+            return;
+        }
+
+        for (const { batchDoc, batch, generalItems } of batchEntries) {
             const card = document.createElement("div");
             card.className = "record-card";
 
@@ -787,10 +850,6 @@ async function loadDisposalRecords() {
             }
 
             disposalList.appendChild(card);
-        }
-
-        if (!renderedAnyBatch) {
-            disposalList.textContent = "目前沒有30天一般物品報廢紀錄。";
         }
 
     } catch (error) {
