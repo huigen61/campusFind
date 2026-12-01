@@ -90,6 +90,41 @@
             display: block;
         }
 
+        /* 認領審核搜尋列 */
+        .search-bar {
+            display: flex;
+            gap: 10px;
+            margin: 14px 0 18px;
+        }
+
+        .search-input {
+            flex: 1;
+            padding: 11px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+
+        .clear-btn {
+            padding: 11px 16px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .clear-btn:hover {
+            background: #e2e8f0;
+        }
+
         .alert {
             display: none;
             padding: 12px;
@@ -180,6 +215,12 @@
         #loadingText {
             color: #64748b;
         }
+
+        @media (max-width: 600px) {
+            .search-bar {
+                flex-direction: column;
+            }
+        }
     </style>
 </head>
 
@@ -211,6 +252,16 @@
         <!-- 1. 認領審核申請 -->
         <section id="panelClaims" class="tab-panel active">
             <h2>1. 認領審核申請</h2>
+
+            <div class="search-bar">
+                <input
+                    type="text"
+                    id="claimSearchInput"
+                    class="search-input"
+                    placeholder="搜尋物品名稱、學號、姓名、申請編號或認領證明..."
+                />
+                <button type="button" id="clearClaimSearchBtn" class="clear-btn">清除搜尋</button>
+            </div>
 
             <div id="loadingText">
                 正在載入認領申請...
