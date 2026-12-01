@@ -212,6 +212,8 @@ function renderNavbar() {
 
         <a href="./found.html">我要刊登</a>
 
+        <a href="lost.html">遺失協尋</a>
+
         <a href="./profile.html">個人專區</a>
 
         <a href="./admin-login.html"

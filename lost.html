@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>遺失物協尋 - 校園失物招領系統</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: 35px auto;
+            padding: 0 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 28px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+            margin-bottom: 28px;
+        }
+
+        h2 {
+            text-align: center;
+            color: #1e293b;
+            margin-top: 0;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: #475569;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+
+        textarea {
+            height: 90px;
+            resize: vertical;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #0284c7;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #0369a1;
+        }
+
+        .lost-item {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+            background: #f8fafc;
+        }
+
+        .lost-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .lost-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: #0f172a;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .badge-searching {
+            background: #fef3c7;
+            color: #b45309;
+        }
+
+        .badge-matched {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        .lost-meta {
+            font-size: 14px;
+            color: #475569;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+
+<body>
+<script type="module" src="navbar.js"></script>
+
+<div class="container">
+    <!-- 區塊 1：登記遺失物協尋 -->
+    <div class="card">
+        <h2>🔍 登記遺失物協尋</h2>
+        <form id="lost-form">
+            <div class="form-group">
+                <label>遺失物品名稱</label>
+                <input type="text" id="lost-name" placeholder="例如：AirPods Pro 充電盒、藍色保溫瓶" required>
+            </div>
+
+            <div class="form-group">
+                <label>物品類別</label>
+                <select id="lost-category" required>
+                    <option value="">請選擇類別</option>
+                    <option value="證件">證件</option>
+                    <option value="3C產品">3C產品</option>
+                    <option value="生活用品">生活用品</option>
+                    <option value="衣物">衣物</option>
+                    <option value="其他">其他</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>可能遺失地點</label>
+                <input type="text" id="lost-location" placeholder="例如：管理學院二樓教室" required>
+            </div>
+
+            <div class="form-group">
+                <label>遺失日期</label>
+                <input type="date" id="lost-date" required>
+            </div>
+
+            <div class="form-group">
+                <label>外觀特徵與聯絡備註</label>
+                <textarea id="feature-desc" placeholder="請描述顏色、貼紙、吊飾等特徵，方便拾獲者辨識" required></textarea>
+            </div>
+
+            <button type="submit" id="submit-btn">送出協尋登記</button>
+        </form>
+    </div>
+
+    <!-- 區塊 2：全校遺失協尋公告欄 -->
+    <div class="card">
+        <h2>📢 目前校園協尋清單</h2>
+        <div id="lost-board">資料載入中...</div>
+    </div>
+</div>
+
+<script type="module">
+    import { db, auth } from "./firebase.js";
+    import {
+        collection,
+        addDoc,
+        getDocs,
+        query,
+        where,
+        orderBy,
+        onSnapshot,
+        serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const lostForm = document.getElementById("lost-form");
+    const submitBtn = document.getElementById("submit-btn");
+    const lostBoard = document.getElementById("lost-board");
+
+    // 限制遺失日期不可選擇未來日期
+    const lostDateInput = document.getElementById("lost-date");
+    const today = new Date();
+    const maxDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    lostDateInput.max = maxDate;
+
+    // 1. 送出遺失協尋並自動比對現有拾獲物
+    lostForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const user = auth.currentUser;
+        if (!user) {
+            alert("請先登入系統再登記協尋！");
+            window.location.href = "login.html";
+            return;
+        }
+
+        const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
+        const itemName = document.getElementById("lost-name").value.trim();
+        const category = document.getElementById("lost-category").value;
+        const lostLocation = document.getElementById("lost-location").value.trim();
+        const lostDate = document.getElementById("lost-date").value;
+        const featureDesc = document.getElementById("feature-desc").value.trim();
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "登記並自動比對拾獲物中...";
+
+        try {
+            // 自動檢查目前待認領的拾獲物是否有名稱重疊
+            const foundSnap = await getDocs(
+                query(collection(db, "foundItems"), where("status", "==", "待認領"))
+            );
+
+            let matchedItemName = "";
+            const keyword = itemName.toLowerCase();
+
+            foundSnap.forEach((docSnap) => {
+                const f = docSnap.data();
+                const fName = (f.itemName || f.name || "").toLowerCase();
+                if (fName && (fName.includes(keyword) || keyword.includes(fName))) {
+                    matchedItemName = f.itemName || f.name;
+                }
+            });
+
+            const matchStatus = matchedItemName ? "已配對到疑似物品" : "協尋中";
+
+            await addDoc(collection(db, "lostReports"), {
+                userId: userId,
+                itemName: itemName,
+                category: category,
+                lostLocation: lostLocation,
+                lostDate: lostDate,
+                featureDesc: featureDesc,
+                status: matchStatus,
+                createdAt: serverTimestamp()
+            });
+
+            if (matchedItemName) {
+                alert(`協尋登記成功！\n系統發現拾獲物列表中有相似物品「${matchedItemName}」，請前往失物列表查看並提出認領！`);
+            } else {
+                alert("協尋登記成功！目前狀態為「協尋中」，可至個人專區查看進度。");
+            }
+
+            lostForm.reset();
+        } catch (error) {
+            console.error("協尋登記失敗：", error);
+            alert("登記失敗，請檢查網路或資料庫權限！");
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "送出協尋登記";
+        }
+    });
+
+    // 2. 即時顯示全校協尋清單
+    const q = query(collection(db, "lostReports"), orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+        if (snapshot.empty) {
+            lostBoard.textContent = "目前沒有任何協尋登記。";
+            return;
+        }
+
+        lostBoard.innerHTML = "";
+        snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            const isMatched = d.status === "已配對到疑似物品";
+            const badgeClass = isMatched ? "badge badge-matched" : "badge badge-searching";
+
+            const div = document.createElement("div");
+            div.className = "lost-item";
+            div.innerHTML = `
+                <div class="lost-header">
+                    <span class="lost-title">${d.itemName || "未命名物品"}（${d.category || "未分類"}）</span>
+                    <span class="${badgeClass}">${d.status || "協尋中"}</span>
+                </div>
+                <div class="lost-meta">
+                    遺失地點：${d.lostLocation || "無"} ｜ 遺失日期：${d.lostDate || "無"}<br>
+                    特徵描述：${d.featureDesc || "無"}
+                </div>
+            `;
+            lostBoard.appendChild(div);
+        });
+    }, (err) => {
+        console.error("讀取協尋清單失敗：", err);
+        lostBoard.textContent = "讀取清單失敗，請稍後再試。";
+    });
+</script>
+</body>
+</html>
