@@ -1,5 +1,3 @@
-
-
 import { db, auth } from "./firebase.js";
 
 import {
@@ -40,6 +38,29 @@ const claimList = document.getElementById("claimList");
 const notificationList = document.getElementById("notificationList");
 const disposalList = document.getElementById("disposalList");
 
+// 若 HTML 尚未放物品管理列表容器，自動建立一個接在報廢紀錄下方
+function getAdminItemListContainer() {
+    let container = document.getElementById("adminItemList");
+    if (!container) {
+        const section = document.createElement("section");
+        section.style.marginTop = "28px";
+
+        const heading = document.createElement("h2");
+        heading.textContent = "已刊登物品管理（管理員刪除）";
+        section.appendChild(heading);
+
+        container = document.createElement("div");
+        container.id = "adminItemList";
+        section.appendChild(container);
+
+        const anchor = disposalList ? disposalList.parentElement : document.body;
+        anchor.appendChild(section);
+    }
+    return container;
+}
+
+const adminItemList = getAdminItemListContainer();
+
 // 顯示提示訊息
 function showAlert(message, type = "error") {
     alertBox.textContent = message;
@@ -65,23 +86,36 @@ function addInfo(card, label, value) {
     card.appendChild(p);
 }
 
-// 建立按鈕
-function addButton(card, text, className, callback) {
+// 建立按鈕（支援在執行前取得輸入值，例如駁回原因）
+function addButton(card, text, className, callback, options = {}) {
     const button = document.createElement("button");
 
     button.textContent = text;
     button.className = className;
 
     button.addEventListener("click", async () => {
-        if (!confirm(`確定要${text}嗎？`)) {
+        let extraValue = null;
+
+        if (typeof options.beforeConfirm === "function") {
+            extraValue = options.beforeConfirm();
+            if (extraValue === null || extraValue === undefined) {
+                return;
+            }
+        }
+
+        const confirmMsg = options.confirmMessage || `確定要${text}嗎？`;
+        if (!confirm(confirmMsg)) {
             return;
         }
 
         button.disabled = true;
 
         try {
-            await callback();
-            await loadClaims();
+            await callback(extraValue);
+            await Promise.all([
+                loadClaims(),
+                loadFoundItems()
+            ]);
         } catch (error) {
             console.error(error);
             showAlert(error.message || "操作失敗，請稍後再試。");
@@ -282,8 +316,14 @@ async function checkOverdueItems() {
     }
 }
 
-// 更新認領申請及物品狀態
-async function updateClaim(claimDocId, action) {
+// 更新認領申請及物品狀態（駁回時需標註原因）
+async function updateClaim(claimDocId, action, rejectReason = "") {
+    const trimmedReason = (rejectReason || "").trim();
+
+    if (action === "reject" && !trimmedReason) {
+        throw new Error("駁回申請時必須填寫駁回原因。");
+    }
+
     const claimRef = doc(db, COLLECTION_CLAIMS, claimDocId);
 
     await runTransaction(db, async (transaction) => {
@@ -321,6 +361,7 @@ async function updateClaim(claimDocId, action) {
             if (action === "approve") {
                 transaction.update(claimRef, {
                     reviewStatus: "Approved",
+                    rejectReason: "",
                     approvedAt: serverTimestamp()
                 });
 
@@ -330,7 +371,9 @@ async function updateClaim(claimDocId, action) {
                 });
             } else {
                 transaction.update(claimRef, {
-                    reviewStatus: "Rejected"
+                    reviewStatus: "Rejected",
+                    rejectReason: trimmedReason,
+                    rejectedAt: serverTimestamp()
                 });
 
                 transaction.update(itemRef, {
@@ -361,11 +404,30 @@ async function updateClaim(claimDocId, action) {
 
     const messages = {
         approve: "認領申請已核准，物品已改為待領取。",
-        reject: "認領申請已駁回，物品已恢復待認領。",
+        reject: `認領申請已駁回（原因：${trimmedReason}），物品已恢復待認領。`,
         complete: "現場領取完成，物品已改為已領取。"
     };
 
     showAlert(messages[action], "success");
+}
+
+// 管理員刪除他人刊登的拾獲物品
+async function deleteFoundItem(itemDocId) {
+    if (!itemDocId) {
+        throw new Error("缺少物品編號，無法刪除。");
+    }
+
+    const itemRef = doc(db, COLLECTION_ITEMS, itemDocId);
+
+    await runTransaction(db, async (transaction) => {
+        const itemSnap = await transaction.get(itemRef);
+        if (!itemSnap.exists()) {
+            throw new Error("找不到該筆拾獲物品，可能已被刪除。");
+        }
+        transaction.delete(itemRef);
+    });
+
+    showAlert("已刪除該筆刊登物品。", "success");
 }
 
 // 載入待審核及待領取申請
@@ -426,7 +488,7 @@ async function loadClaims() {
 
             const title = document.createElement("h3");
             title.textContent =
-                itemData.name || claim.itemName || "未命名物品";
+                itemData.itemName || itemData.name || claim.itemName || "未命名物品";
 
             card.appendChild(title);
 
@@ -456,14 +518,30 @@ async function loadClaims() {
 
             card.appendChild(status);
 
-            // 待審核：核准或駁回
+            // 待審核：核准或駁回（駁回時輸入原因）
             if (claim.reviewStatus === "Pending") {
                 addButton(card, "核准認領", "approve-btn", () =>
                     updateClaim(docSnap.id, "approve")
                 );
 
-                addButton(card, "駁回申請", "reject-btn", () =>
-                    updateClaim(docSnap.id, "reject")
+                addButton(
+                    card,
+                    "駁回申請",
+                    "reject-btn",
+                    (reason) => updateClaim(docSnap.id, "reject", reason),
+                    {
+                        beforeConfirm: () => {
+                            const input = prompt("請輸入駁回原因（此原因將顯示於使用者個人專區）：");
+                            if (input === null) return null;
+                            const trimmed = input.trim();
+                            if (!trimmed) {
+                                alert("請輸入駁回原因後再送出。");
+                                return null;
+                            }
+                            return trimmed;
+                        },
+                        confirmMessage: "確定要駁回這筆認領申請嗎？"
+                    }
                 );
             }
 
@@ -481,6 +559,53 @@ async function loadClaims() {
         console.error("讀取認領申請失敗：", error);
         loadingText.style.display = "none";
         claimList.textContent = "讀取認領申請失敗：" + error.message;
+    }
+}
+
+// 載入所有刊登物品，供管理員刪除他人刊登的物品
+async function loadFoundItems() {
+    try {
+        adminItemList.textContent = "正在載入刊登物品...";
+
+        const snapshot = await getDocs(collection(db, COLLECTION_ITEMS));
+        adminItemList.innerHTML = "";
+
+        if (snapshot.empty) {
+            adminItemList.textContent = "目前沒有已刊登的物品。";
+            return;
+        }
+
+        for (const itemSnap of snapshot.docs) {
+            const item = itemSnap.data();
+            const card = document.createElement("div");
+            card.className = "record-card";
+
+            const title = document.createElement("h3");
+            title.textContent = item.itemName || item.name || "未命名物品";
+            card.appendChild(title);
+
+            addInfo(card, "物品編號", itemSnap.id);
+            addInfo(card, "刊登者帳號／學號", item.userId);
+            addInfo(card, "物品類別", item.category);
+            addInfo(card, "拾獲地點", item.location || item.foundLocation);
+            addInfo(card, "保管據點", item.storagePoint || item.storageOffice);
+            addInfo(card, "目前狀態", item.status);
+
+            addButton(
+                card,
+                "刪除物品",
+                "reject-btn",
+                () => deleteFoundItem(itemSnap.id),
+                {
+                    confirmMessage: `確定要永久刪除物品「${item.itemName || item.name || itemSnap.id}」嗎？此操作無法復原。`
+                }
+            );
+
+            adminItemList.appendChild(card);
+        }
+    } catch (error) {
+        console.error("讀取刊登物品失敗：", error);
+        adminItemList.textContent = "讀取刊登物品失敗：" + error.message;
     }
 }
 
@@ -635,10 +760,12 @@ onAuthStateChanged(auth, async (user) => {
         await checkOverdueItems();
         console.log("逾期物品檢查完成");
 
-        // 三個區塊分開載入
-        // 一個區塊讀取失敗，不會阻止其他區塊開始讀取
+        // 各區塊分開載入
         console.log("開始載入認領申請");
         loadClaims();
+
+        console.log("開始載入刊登物品");
+        loadFoundItems();
 
         console.log("開始載入提醒紀錄");
         loadNotifications();
