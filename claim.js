@@ -3,6 +3,9 @@ import {
   doc,
   getDoc,
   collection,
+  query,
+  where,
+  getDocs,
   runTransaction,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
@@ -45,12 +48,50 @@ function checkIsValuable(item) {
   return VALUABLE_CATEGORIES.includes(item.category);
 }
 
-onAuthStateChanged(auth, (user) => {
+function getCurrentUserId() {
+  if (currentUser) {
+    return currentUser.email ? currentUser.email.split("@")[0].toUpperCase() : currentUser.uid;
+  }
+  return "test_user_001";
+}
+
+async function checkPreviousRejection(item) {
+  if (!item || !itemDocId) return;
+  if (!CLAIMABLE_STATUSES.includes(item.status)) return;
+
+  try {
+    const userId = getCurrentUserId();
+    const q = query(
+      collection(db, COLLECTION_CLAIMS),
+      where("itemId", "==", itemDocId),
+      where("userId", "==", userId),
+      where("reviewStatus", "==", "Rejected")
+    );
+
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const latestRejected = snap.docs[0].data();
+      const reason = latestRejected.rejectReason || "管理員未填寫詳細原因";
+      showAlert(
+        `您先前對此物品的認領申請已被駁回（原因：${reason}）。物品目前已恢復待認領，可補充更明確的特徵後重新提出申請。`,
+        "warning"
+      );
+    }
+  } catch (err) {
+    console.warn("查詢先前駁回紀錄時發生錯誤：", err);
+  }
+}
+
+onAuthStateChanged(auth, async (user) => {
   currentUser = user;
   if (user) {
     userDisplay.textContent = `目前登入：${user.email}`;
   } else {
     userDisplay.textContent = "目前狀態：測試模式（未登入）";
+  }
+
+  if (currentItemData) {
+    await checkPreviousRejection(currentItemData);
   }
 });
 
@@ -74,6 +115,7 @@ async function loadItem() {
 
     currentItemData = snap.data();
     renderItem(itemDocId, currentItemData);
+    await checkPreviousRejection(currentItemData);
   } catch (err) {
     console.error(err);
     loadingText.style.display = "none";
@@ -161,9 +203,7 @@ claimForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  const userId = currentUser
-    ? (currentUser.email ? currentUser.email.split("@")[0].toUpperCase() : currentUser.uid)
-    : "test_user_001";
+  const userId = getCurrentUserId();
   const email = currentUser ? currentUser.email : "test@campusfind.edu.tw";
 
   submitBtn.disabled = true;
@@ -193,7 +233,8 @@ claimForm.addEventListener("submit", async (e) => {
         proofDesc: proofDesc,
         pickupSlot: pickupSlot || "",
         requestTime: serverTimestamp(),
-        reviewStatus: "Pending"
+        reviewStatus: "Pending",
+        rejectReason: ""
       });
 
       transaction.update(itemRef, {
