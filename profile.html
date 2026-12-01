@@ -47,12 +47,13 @@
         <thead>
           <tr>
             <th>申請編號</th>
+            <th>物品名稱</th>
             <th>特徵證明描述</th>
             <th>審核狀態</th>
           </tr>
         </thead>
         <tbody id="my-claim-list">
-          <tr><td colspan="3">載入中...</td></tr>
+          <tr><td colspan="4">載入中...</td></tr>
         </tbody>
       </table>
     </div>
@@ -108,15 +109,16 @@
           </tr>`;
       });
 
-      // 2. 讀取「我的認領申請」
+      // 2. 讀取「我的認領申請」（已補上物品名稱欄位）
       const claimSnap = await getDocs(query(collection(db, "claimRequests"), where("userId", "==", userId)));
       const claimTbody = document.getElementById("my-claim-list");
-      claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="3">尚無認領申請紀錄</td></tr>` : "";
+      claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="4">尚無認領申請紀錄</td></tr>` : "";
       claimSnap.forEach(doc => {
         const d = doc.data();
         claimTbody.innerHTML += `
           <tr>
             <td>${d.requestId || doc.id}</td>
+            <td>${d.itemName || d.name || "無"}</td>
             <td>${d.proofDesc || d.description || "無"}</td>
             <td><span class="badge">${d.reviewStatus || d.status || "審核中"}</span></td>
           </tr>`;
