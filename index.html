@@ -24,29 +24,54 @@
             color: #1e293b;
         }
 
-        /* 主畫面 23 天與 30 天逾期公告欄 */
+        /* 公告欄共用樣式 */
         .announcement-board {
-            background: #fffbeb;
-            border: 1px solid #fde68a;
-            border-left: 5px solid #f59e0b;
             border-radius: 10px;
             padding: 16px 20px;
-            margin: 18px 0 22px;
+            margin: 14px 0;
             box-shadow: 0 3px 10px rgba(0,0,0,0.04);
         }
 
         .announcement-board h3 {
             margin: 0 0 10px;
-            color: #b45309;
             font-size: 16px;
         }
 
         .announcement-list {
             margin: 0;
             padding-left: 20px;
-            color: #78350f;
             font-size: 14px;
             line-height: 1.8;
+        }
+
+        /* 23 天逾期提醒公告（獨立黃色區塊） */
+        .announcement-board-23 {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 5px solid #f59e0b;
+        }
+
+        .announcement-board-23 h3 {
+            color: #b45309;
+        }
+
+        .announcement-board-23 .announcement-list {
+            color: #78350f;
+        }
+
+        /* 30 天處置公告（獨立紅色區塊） */
+        .announcement-board-30 {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-left: 5px solid #dc2626;
+        }
+
+        .announcement-board-30 h3 {
+            color: #991b1b;
+        }
+
+        .announcement-board-30 .announcement-list {
+            color: #7f1d1d;
         }
 
         .ann-tag-23 {
@@ -161,7 +186,7 @@
 
     <h2>校園拾獲物列表</h2>
 
-    <!-- 23天提醒與30天報廢/送警局公告欄（有符合條件的物品時自動顯示） -->
+    <!-- 23天提醒與30天處置公告欄（會自動分成兩個獨立公告區顯示） -->
     <div id="overdue-announcement"></div>
 
     <div class="filter">
@@ -194,6 +219,7 @@
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
+    const GENERAL_DISPOSAL_ANNOUNCE_DAYS = 3; // 一般物品滿30天後僅公告3天，滿3天自動下架
 
     const itemList = document.getElementById("item-list");
     const announcementBox = document.getElementById("overdue-announcement");
@@ -206,95 +232,124 @@
         return VALUABLE_CATEGORIES.includes(category);
     }
 
-    function getDaysSincePost(item) {
-        const raw = item.date || item.postDate || item.createdAt;
+    function parseDateValue(raw) {
         if (!raw) return null;
-
-        let postDate = null;
         if (typeof raw.toDate === "function") {
-            postDate = raw.toDate();
-        } else if (raw instanceof Date) {
-            postDate = raw;
-        } else {
-            const parsed = new Date(String(raw).replace(/\//g, "-"));
-            if (!isNaN(parsed.getTime())) postDate = parsed;
+            return raw.toDate();
         }
-
-        if (!postDate) return null;
-        const now = new Date();
-        return Math.floor((now.getTime() - postDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (raw instanceof Date) {
+            return isNaN(raw.getTime()) ? null : raw;
+        }
+        const parsed = new Date(String(raw).replace(/\//g, "-"));
+        return isNaN(parsed.getTime()) ? null : parsed;
     }
 
-    // 渲染主畫面「滿23天提醒」與「滿30天報廢／送警局」公告
-    function renderAnnouncements() {
-        const announcements = [];
+    function getDaysSince(raw) {
+        const targetDate = parseDateValue(raw);
+        if (!targetDate) return null;
+        const now = new Date();
+        return Math.floor((now.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24));
+    }
 
-        foundItems.forEach(item => {
-            const days = getDaysSincePost(item);
-            const name = item.itemName || item.name || "未命名物品";
-            const storage = item.storagePoint || item.storageOffice || "保管單位";
-            const isValuable = isValuableCategory(item.category);
+    function getDaysSincePost(item) {
+        return getDaysSince(item.date || item.postDate || item.createdAt);
+    }
 
-            // 情況 A：已經被管理員標記為「已報廢」或「已送警局」
-            if (item.status === "已報廢" || item.status === "已送警局") {
-                announcements.push({
-                    type: "30",
-                    text: `【滿30天處置公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「${item.status}」。`
-                });
-                return;
-            }
-
-            if (days === null || item.status === "已領回" || item.status === "已領取") {
-                return;
-            }
-
-            // 情況 B：上架滿 30 天（尚未被管理員點擊結案前也即時公告）
-            if (days >= 30) {
-                const actionText = isValuable ? "依規定移交警局處理" : "依規定進行報廢處理";
-                announcements.push({
-                    type: "30",
-                    text: `【滿30天處置公告】拾獲物「${name}」（保管於${storage}）已上架滿 ${days} 天，${actionText}。`
-                });
-            }
-            // 情況 C：上架滿 23～29 天提醒
-            else if (days >= 23) {
-                const remain = 30 - days;
-                const nextAction = isValuable ? "移交警局" : "報廢處理";
-                announcements.push({
-                    type: "23",
-                    text: `【滿23天逾期提醒】拾獲物「${name}」（保管於${storage}）已上架 ${days} 天，將於 ${remain} 天後滿30天並${nextAction}，請失主儘速認領！`
-                });
-            }
-        });
-
-        if (announcements.length === 0) {
-            announcementBox.innerHTML = "";
-            return;
-        }
-
+    function createAnnouncementBoard(titleText, items, type) {
         const board = document.createElement("div");
-        board.className = "announcement-board";
+        board.className = `announcement-board announcement-board-${type}`;
 
         const heading = document.createElement("h3");
-        heading.textContent = "📢 失物招領逾期提醒與處置公告";
+        heading.textContent = titleText;
         board.appendChild(heading);
 
         const ul = document.createElement("ul");
         ul.className = "announcement-list";
 
-        announcements.forEach(ann => {
+        items.forEach(text => {
             const li = document.createElement("li");
             const tag = document.createElement("span");
-            tag.className = ann.type === "30" ? "ann-tag-30" : "ann-tag-23";
-            tag.textContent = ann.type === "30" ? "30天處置" : "23天提醒";
+            tag.className = type === "30" ? "ann-tag-30" : "ann-tag-23";
+            tag.textContent = type === "30" ? "30天處置" : "23天提醒";
             li.appendChild(tag);
-            li.appendChild(document.createTextNode(ann.text));
+            li.appendChild(document.createTextNode(text));
             ul.appendChild(li);
         });
 
         board.appendChild(ul);
+        return board;
+    }
+
+    // 渲染主畫面：23天提醒與30天處置分開公告
+    function renderAnnouncements() {
+        const announcements23 = [];
+        const announcements30 = [];
+
+        foundItems.forEach(item => {
+            // 已領回或已領取不顯示公告
+            if (item.status === "已領回" || item.status === "已領取") {
+                return;
+            }
+
+            const days = getDaysSincePost(item);
+            const name = item.itemName || item.name || "未命名物品";
+            const storage = item.storagePoint || item.storageOffice || "保管單位";
+            const isValuable = isValuableCategory(item.category);
+
+            // ===== 30 天處置公告 =====
+            if (isValuable) {
+                // 貴重物品：滿 30 天或已送警局，持續保留公告
+                if (item.status === "已送警局") {
+                    announcements30.push(
+                        `【貴重物品移交警局】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「已送警局」。`
+                    );
+                    return;
+                }
+                if (days !== null && days >= 30) {
+                    announcements30.push(
+                        `【貴重物品滿30天處置】拾獲物「${name}」（保管於${storage}）已上架滿 ${days} 天，依規定移交警局處理。`
+                    );
+                    return;
+                }
+            } else {
+                // 一般物品：超過 30 天或已報廢，僅公告 3 天，滿 3 天自動下架
+                if (item.status === "已報廢" || (days !== null && days >= 30)) {
+                    const disposedDays = getDaysSince(item.disposedAt);
+                    const daysOver30 = disposedDays !== null ? disposedDays : (days !== null ? days - 30 : 0);
+
+                    if (daysOver30 < GENERAL_DISPOSAL_ANNOUNCE_DAYS) {
+                        const remainAnnounce = Math.max(1, GENERAL_DISPOSAL_ANNOUNCE_DAYS - Math.max(0, daysOver30));
+                        announcements30.push(
+                            `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理（本公告將於 ${remainAnnounce} 天後自動下架）。`
+                        );
+                    }
+                    return;
+                }
+            }
+
+            // ===== 23 天逾期提醒公告（上架滿 23～29 天） =====
+            if (days !== null && days >= 23 && days < 30) {
+                const remain = 30 - days;
+                const nextAction = isValuable ? "移交警局" : "報廢處理";
+                announcements23.push(
+                    `拾獲物「${name}」（保管於${storage}）已上架 ${days} 天，將於 ${remain} 天後滿30天並${nextAction}，請失主儘速認領！`
+                );
+            }
+        });
+
         announcementBox.innerHTML = "";
-        announcementBox.appendChild(board);
+
+        if (announcements23.length > 0) {
+            announcementBox.appendChild(
+                createAnnouncementBoard("📢 滿 23 天逾期提醒公告", announcements23, "23")
+            );
+        }
+
+        if (announcements30.length > 0) {
+            announcementBox.appendChild(
+                createAnnouncementBoard("🚨 滿 30 天處置公告（貴重物品長期公告／一般物品公告 3 天後下架）", announcements30, "30")
+            );
+        }
     }
 
     const q = query(
