@@ -207,7 +207,7 @@
     }
 
     function getDaysSincePost(item) {
-        const raw = item.postDate || item.createdAt || item.date;
+        const raw = item.date || item.postDate || item.createdAt;
         if (!raw) return null;
 
         let postDate = null;
