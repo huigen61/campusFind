@@ -30,6 +30,7 @@ const STATUS_REVIEWING = "認領審核中";
 const STATUS_TO_PICKUP = "待領取";
 const STATUS_RECEIVED = "已領取";
 const STATUS_DISPOSED = "已報廢";
+const STATUS_POLICE = "已送警局";
 
 // 貴重物品類別（一般物品為非貴重類別）
 const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
@@ -341,6 +342,37 @@ async function checkOverdueItems() {
                     status: STATUS_DISPOSED,
                     disposedAt: serverTimestamp()
                 });
+            });
+        }
+
+        // 上架滿30天且為貴重物品，自動改為「已送警局」並發送通知
+        if (days >= 30 && !isGeneralItem(item)) {
+            await runTransaction(db, async (transaction) => {
+                const currentItem = await transaction.get(itemRef);
+                if (!currentItem.exists() || currentItem.data().status !== STATUS_WAITING) {
+                    return;
+                }
+
+                const latestItem = currentItem.data();
+                const itemTitle = latestItem.itemName || latestItem.name || "貴重物品";
+
+                transaction.update(itemRef, {
+                    status: STATUS_POLICE,
+                    policeTransferredAt: serverTimestamp()
+                });
+
+                if (latestItem.userId) {
+                    const noticeId = itemId + "_30day_police";
+                    const noticeRef = doc(db, COLLECTION_NOTIFICATIONS, noticeId);
+                    transaction.set(noticeRef, {
+                        notificationId: noticeId,
+                        userId: latestItem.userId,
+                        content: `貴重物品「${itemTitle}」已上架滿30天，依規定已移交警局處理。`,
+                        type: "30天送警局通知",
+                        isRead: false,
+                        sentTime: serverTimestamp()
+                    });
+                }
             });
         }
     }

@@ -24,6 +24,53 @@
             color: #1e293b;
         }
 
+        /* 主畫面 23 天與 30 天逾期公告欄 */
+        .announcement-board {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 5px solid #f59e0b;
+            border-radius: 10px;
+            padding: 16px 20px;
+            margin: 18px 0 22px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.04);
+        }
+
+        .announcement-board h3 {
+            margin: 0 0 10px;
+            color: #b45309;
+            font-size: 16px;
+        }
+
+        .announcement-list {
+            margin: 0;
+            padding-left: 20px;
+            color: #78350f;
+            font-size: 14px;
+            line-height: 1.8;
+        }
+
+        .ann-tag-23 {
+            display: inline-block;
+            padding: 1px 8px;
+            border-radius: 4px;
+            background: #fef3c7;
+            color: #b45309;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 6px;
+        }
+
+        .ann-tag-30 {
+            display: inline-block;
+            padding: 1px 8px;
+            border-radius: 4px;
+            background: #fee2e2;
+            color: #991b1b;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 6px;
+        }
+
         .filter {
             display: flex;
             gap: 10px;
@@ -114,6 +161,9 @@
 
     <h2>校園拾獲物列表</h2>
 
+    <!-- 23天提醒與30天報廢/送警局公告欄（有符合條件的物品時自動顯示） -->
+    <div id="overdue-announcement"></div>
+
     <div class="filter">
         <input type="text" id="search"
                placeholder="搜尋物品名稱或拾獲地點">
@@ -146,6 +196,7 @@
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
 
     const itemList = document.getElementById("item-list");
+    const announcementBox = document.getElementById("overdue-announcement");
     const searchInput = document.getElementById("search");
     const categorySelect = document.getElementById("category");
 
@@ -153,6 +204,97 @@
 
     function isValuableCategory(category) {
         return VALUABLE_CATEGORIES.includes(category);
+    }
+
+    function getDaysSincePost(item) {
+        const raw = item.postDate || item.createdAt || item.date;
+        if (!raw) return null;
+
+        let postDate = null;
+        if (typeof raw.toDate === "function") {
+            postDate = raw.toDate();
+        } else if (raw instanceof Date) {
+            postDate = raw;
+        } else {
+            const parsed = new Date(String(raw).replace(/\//g, "-"));
+            if (!isNaN(parsed.getTime())) postDate = parsed;
+        }
+
+        if (!postDate) return null;
+        const now = new Date();
+        return Math.floor((now.getTime() - postDate.getTime()) / (1000 * 60 * 60 * 24));
+    }
+
+    // 渲染主畫面「滿23天提醒」與「滿30天報廢／送警局」公告
+    function renderAnnouncements() {
+        const announcements = [];
+
+        foundItems.forEach(item => {
+            const days = getDaysSincePost(item);
+            const name = item.itemName || item.name || "未命名物品";
+            const storage = item.storagePoint || item.storageOffice || "保管單位";
+            const isValuable = isValuableCategory(item.category);
+
+            // 情況 A：已經被管理員標記為「已報廢」或「已送警局」
+            if (item.status === "已報廢" || item.status === "已送警局") {
+                announcements.push({
+                    type: "30",
+                    text: `【滿30天處置公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「${item.status}」。`
+                });
+                return;
+            }
+
+            if (days === null || item.status === "已領回" || item.status === "已領取") {
+                return;
+            }
+
+            // 情況 B：上架滿 30 天（尚未被管理員點擊結案前也即時公告）
+            if (days >= 30) {
+                const actionText = isValuable ? "依規定移交警局處理" : "依規定進行報廢處理";
+                announcements.push({
+                    type: "30",
+                    text: `【滿30天處置公告】拾獲物「${name}」（保管於${storage}）已上架滿 ${days} 天，${actionText}。`
+                });
+            }
+            // 情況 C：上架滿 23～29 天提醒
+            else if (days >= 23) {
+                const remain = 30 - days;
+                const nextAction = isValuable ? "移交警局" : "報廢處理";
+                announcements.push({
+                    type: "23",
+                    text: `【滿23天逾期提醒】拾獲物「${name}」（保管於${storage}）已上架 ${days} 天，將於 ${remain} 天後滿30天並${nextAction}，請失主儘速認領！`
+                });
+            }
+        });
+
+        if (announcements.length === 0) {
+            announcementBox.innerHTML = "";
+            return;
+        }
+
+        const board = document.createElement("div");
+        board.className = "announcement-board";
+
+        const heading = document.createElement("h3");
+        heading.textContent = "📢 失物招領逾期提醒與處置公告";
+        board.appendChild(heading);
+
+        const ul = document.createElement("ul");
+        ul.className = "announcement-list";
+
+        announcements.forEach(ann => {
+            const li = document.createElement("li");
+            const tag = document.createElement("span");
+            tag.className = ann.type === "30" ? "ann-tag-30" : "ann-tag-23";
+            tag.textContent = ann.type === "30" ? "30天處置" : "23天提醒";
+            li.appendChild(tag);
+            li.appendChild(document.createTextNode(ann.text));
+            ul.appendChild(li);
+        });
+
+        board.appendChild(ul);
+        announcementBox.innerHTML = "";
+        announcementBox.appendChild(board);
     }
 
     const q = query(
@@ -167,6 +309,7 @@
             ...doc.data()
         }));
 
+        renderAnnouncements();
         renderItems();
 
     }, (error) => {
@@ -234,9 +377,9 @@
 
             const claimLink = document.createElement("a");
             claimLink.href = `claim.html?id=${item.id}`;
-            if (item.status === "已領回") {
+            if (item.status === "已領回" || item.status === "已領取" || item.status === "已報廢" || item.status === "已送警局") {
                 claimLink.className = "claim-btn disabled";
-                claimLink.textContent = "已領回結案";
+                claimLink.textContent = item.status === "已領回" || item.status === "已領取" ? "已領回結案" : item.status;
             } else if (isValuable) {
                 claimLink.className = "claim-btn";
                 claimLink.textContent = "申請認領（貴重物品）";
