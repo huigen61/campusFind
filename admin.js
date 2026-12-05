@@ -238,7 +238,7 @@ async function checkOverdueItems() {
     for (const itemDoc of snapshot.docs) {
         const item = itemDoc.data();
         const itemId = itemDoc.id;
-        const postRaw = item.postDate || item.createdAt || item.date;
+        const postRaw = item.date || item.postDate || item.createdAt;
 
         if (!postRaw) {
             continue;
