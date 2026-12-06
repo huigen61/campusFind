@@ -441,9 +441,8 @@
             const isValuable = isValuableCategory(item.category);
             const days = getDaysSincePost(item);
 
-            // 自動隱藏：一般物品卡片框框，以及已報廢、已結案、請至警局領取的物品卡片框框
+            // 自動隱藏：已報廢、已結案、請至警局領取的物品卡片框框
             if (
-                !isValuable ||
                 item.status === "已報廢" ||
                 isClosedItem(item) ||
                 isSentToPoliceItem(item, isValuable, days)
@@ -490,9 +489,12 @@
                 ["拾獲地點", item.location],
                 ["拾獲日期", item.date],
                 ["物品描述", item.description],
-                ["保管據點", item.storagePoint],
-                ["狀態", item.status]
+                ["保管據點", item.storagePoint]
             ];
+
+            if (isValuable) {
+                details.push(["狀態", item.status]);
+            }
 
             card.appendChild(title);
 
