@@ -220,6 +220,7 @@
 
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
     const GENERAL_DISPOSAL_ANNOUNCE_DAYS = 3; // 一般物品滿30天後僅公告3天，滿3天自動下架
+    const VALUABLE_POLICE_ANNOUNCE_DAYS = 30; // 貴重物品滿30天送警局後公告1個月（30天），期滿自動下架
 
     const itemList = document.getElementById("item-list");
     const announcementBox = document.getElementById("overdue-announcement");
@@ -241,7 +242,8 @@
         if (raw instanceof Date) {
             return isNaN(raw.getTime()) ? null : raw;
         }
-        const parsed = new Date(String(raw).replace(/\//g, "-"));
+        const str = String(raw).trim().replace(/\//g, "-");
+        const parsed = str.includes("T") ? new Date(str) : new Date(str + "T00:00:00");
         return isNaN(parsed.getTime()) ? null : parsed;
     }
 
@@ -254,6 +256,22 @@
 
     function getDaysSincePost(item) {
         return getDaysSince(item.date || item.postDate || item.createdAt);
+    }
+
+    function formatMinguoDate(dateObj) {
+        const yyy = dateObj.getFullYear() - 1911;
+        const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
+        const dd = String(dateObj.getDate()).padStart(2, "0");
+        return `${yyy}/${mm}/${dd}`;
+    }
+
+    function getDueDateMinguo(item) {
+        const raw = item.date || item.postDate || item.createdAt;
+        const postDate = parseDateValue(raw);
+        if (!postDate) return "近期";
+        const dueDate = new Date(postDate);
+        dueDate.setDate(dueDate.getDate() + 30);
+        return formatMinguoDate(dueDate);
     }
 
     function createAnnouncementBoard(titleText, items, type) {
@@ -300,7 +318,7 @@
 
             // ===== 30 天處置公告 =====
             if (isValuable) {
-                // 貴重物品：滿 30 天或已送警局，統一公告文字並持續保留
+                // 貴重物品：滿 30 天或已送警局，公告 30 天（1個月）後自動下架
                 const isSentToPolice =
                     item.status === "已送警局" ||
                     item.status === "已送交警察局" ||
@@ -308,9 +326,14 @@
                     (days !== null && days >= 30);
 
                 if (isSentToPolice) {
-                    announcements30.push(
-                        `【貴重物品移交警局】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「已送警局」。`
-                    );
+                    const policeDays = getDaysSince(item.policeTransferredAt);
+                    const daysOver30 = policeDays !== null ? policeDays : (days !== null ? days - 30 : 0);
+
+                    if (daysOver30 < VALUABLE_POLICE_ANNOUNCE_DAYS) {
+                        announcements30.push(
+                            `【貴重物品移交警局】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「已送警局」。`
+                        );
+                    }
                     return;
                 }
             } else {
@@ -320,10 +343,9 @@
                     const daysOver30 = disposedDays !== null ? disposedDays : (days !== null ? days - 30 : 0);
 
                     if (daysOver30 < GENERAL_DISPOSAL_ANNOUNCE_DAYS) {
-                        const remainAnnounce = Math.max(1, GENERAL_DISPOSAL_ANNOUNCE_DAYS - Math.max(0, daysOver30));
                         announcedDisposalIds.add(item.id);
                         announcements30.push(
-                            `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理（本公告將於 ${remainAnnounce} 天後自動下架）。`
+                            `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理。`
                         );
                     }
                     return;
@@ -332,10 +354,10 @@
 
             // ===== 23 天逾期提醒公告（上架滿 23～29 天） =====
             if (days !== null && days >= 23 && days < 30) {
-                const remain = 30 - days;
+                const dueDateStr = getDueDateMinguo(item);
                 const nextAction = isValuable ? "移交警局" : "報廢處理";
                 announcements23.push(
-                    `拾獲物「${name}」（保管於${storage}）已上架 ${days} 天，將於 ${remain} 天後滿30天並${nextAction}，請失主儘速認領！`
+                    `拾獲物「${name}」（保管於${storage}）即將上架滿30天，將於${dueDateStr}${nextAction}，請失主儘速認領！`
                 );
             }
         });
@@ -351,14 +373,13 @@
 
             const disposedDays = getDaysSince(item.disposedAt);
             if (disposedDays !== null && disposedDays >= 0 && disposedDays < GENERAL_DISPOSAL_ANNOUNCE_DAYS) {
-                const remainAnnounce = Math.max(1, GENERAL_DISPOSAL_ANNOUNCE_DAYS - disposedDays);
                 const name = item.itemName || item.name || "未命名物品";
                 const storage = item.storageOffice || item.storagePoint || "保管單位";
                 if (item.itemId) {
                     announcedDisposalIds.add(item.itemId);
                 }
                 announcements30.push(
-                    `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理（本公告將於 ${remainAnnounce} 天後自動下架）。`
+                    `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理。`
                 );
             }
         });
@@ -373,7 +394,7 @@
 
         if (announcements30.length > 0) {
             announcementBox.appendChild(
-                createAnnouncementBoard("🚨 滿 30 天處置公告（貴重物品長期公告／一般物品公告 3 天後下架）", announcements30, "30")
+                createAnnouncementBoard("🚨 滿 30 天處置公告", announcements30, "30")
             );
         }
     }
