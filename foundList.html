@@ -204,12 +204,12 @@
         const filteredItems = foundItems.filter(item => {
             const isValuable = matchesValuableScope(item);
 
-            // 自動隱藏：已報廢、已結案、請至警局領取，以及狀態為「待認領」的一般物品卡片框框
+            // 自動隱藏：一般物品卡片框框，以及已報廢、已結案、請至警局領取的物品卡片框框
             if (
+                !isValuable ||
                 item.status === "已報廢" ||
                 isClosedItem(item) ||
-                isSentToPoliceItem(item) ||
-                (!isValuable && item.status === "待認領")
+                isSentToPoliceItem(item)
             ) {
                 return false;
             }
