@@ -144,6 +144,17 @@
             margin: 6px 0;
         }
 
+        .item p.general-pickup-note {
+            margin-top: 12px;
+            padding: 10px 14px;
+            background: #f8fafc;
+            border-left: 4px solid #3b82f6;
+            border-radius: 6px;
+            color: #1e293b;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
         .status {
             color: #16a34a;
             font-weight: bold;
@@ -486,16 +497,19 @@
                 card.appendChild(p);
             });
 
-            const claimLink = document.createElement("a");
-            claimLink.href = `claim.html?id=${item.id}`;
             if (isValuable) {
+                const claimLink = document.createElement("a");
+                claimLink.href = `claim.html?id=${item.id}`;
                 claimLink.className = "claim-btn";
                 claimLink.textContent = "申請認領（貴重物品）";
+                card.appendChild(claimLink);
             } else {
-                claimLink.className = "claim-btn";
-                claimLink.textContent = "我要認領";
+                const storageName = item.storagePoint || "學務處";
+                const note = document.createElement("p");
+                note.className = "general-pickup-note";
+                note.textContent = `此物品為一般物品，無需線上申請認領，請直接至「${storageName}」領取。`;
+                card.appendChild(note);
             }
-            card.appendChild(claimLink);
 
             itemList.appendChild(card);
         });
