@@ -256,6 +256,19 @@
         return getDaysSince(item.date || item.postDate || item.createdAt);
     }
 
+    function isClosedItem(item) {
+        return item.status === "已領回" || item.status === "已領取" || item.status === "已結案";
+    }
+
+    function isSentToPoliceItem(item, isValuable, days) {
+        return (
+            item.status === "已送警局" ||
+            item.status === "已送交警察局" ||
+            item.policeSubmitted === true ||
+            (isValuable && days !== null && days >= 30 && !isClosedItem(item))
+        );
+    }
+
     function createAnnouncementBoard(titleText, items, type) {
         const board = document.createElement("div");
         board.className = `announcement-board announcement-board-${type}`;
@@ -289,7 +302,7 @@
 
         foundItems.forEach(item => {
             // 已領回、已領取或已結案不顯示公告
-            if (item.status === "已領回" || item.status === "已領取" || item.status === "已結案") {
+            if (isClosedItem(item)) {
                 return;
             }
 
@@ -301,13 +314,7 @@
             // ===== 30 天處置公告 =====
             if (isValuable) {
                 // 貴重物品：滿 30 天或已送警局，統一公告文字並持續保留
-                const isSentToPolice =
-                    item.status === "已送警局" ||
-                    item.status === "已送交警察局" ||
-                    item.policeSubmitted === true ||
-                    (days !== null && days >= 30);
-
-                if (isSentToPolice) {
+                if (isSentToPoliceItem(item, isValuable, days)) {
                     announcements30.push(
                         `【貴重物品移交警局】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「已送警局」。`
                     );
@@ -420,8 +427,11 @@
         const selectedCategory = categorySelect.value;
 
         const filteredItems = foundItems.filter(item => {
-            // 隱藏已報廢物品，不渲染卡片框框
-            if (item.status === "已報廢") {
+            const isValuable = isValuableCategory(item.category);
+            const days = getDaysSincePost(item);
+
+            // 自動隱藏：已報廢、已結案、請至警局領取的物品卡片框框
+            if (item.status === "已報廢" || isClosedItem(item) || isSentToPoliceItem(item, isValuable, days)) {
                 return false;
             }
 
@@ -448,16 +458,6 @@
             card.className = "item";
 
             const isValuable = isValuableCategory(item.category);
-            const days = getDaysSincePost(item);
-            const isClosed =
-                item.status === "已領回" ||
-                item.status === "已領取" ||
-                item.status === "已結案";
-            const isSentToPolice =
-                item.status === "已送警局" ||
-                item.status === "已送交警察局" ||
-                item.policeSubmitted === true ||
-                (isValuable && days !== null && days >= 30);
 
             const title = document.createElement("h3");
             title.textContent = item.itemName || "未命名物品";
@@ -487,20 +487,11 @@
             });
 
             const claimLink = document.createElement("a");
-            if (isClosed) {
-                claimLink.className = "claim-btn disabled";
-                claimLink.textContent = "已領回結案";
-                claimLink.setAttribute("aria-disabled", "true");
-            } else if (isSentToPolice) {
-                claimLink.className = "claim-btn disabled";
-                claimLink.textContent = "請至警局領取";
-                claimLink.setAttribute("aria-disabled", "true");
-            } else if (isValuable) {
-                claimLink.href = `claim.html?id=${item.id}`;
+            claimLink.href = `claim.html?id=${item.id}`;
+            if (isValuable) {
                 claimLink.className = "claim-btn";
                 claimLink.textContent = "申請認領（貴重物品）";
             } else {
-                claimLink.href = `claim.html?id=${item.id}`;
                 claimLink.className = "claim-btn";
                 claimLink.textContent = "我要認領";
             }
