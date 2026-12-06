@@ -11,6 +11,7 @@ import {
     where,
     doc,
     getDoc,
+    deleteDoc,
     runTransaction,
     serverTimestamp,
     arrayUnion
@@ -224,8 +225,19 @@ function formatTimestamp(value) {
     return date.toLocaleString("zh-TW");
 }
 
-// 23天提醒及30天一般物品報廢處理
+// 清理舊的「已報廢」資料、23天提醒及30天一般物品自動報廢並刪除
 async function checkOverdueItems() {
+    // 1. 先將資料庫中先前已經標記為「已報廢」的殘留文件全部刪除
+    const disposedQuery = query(
+        collection(db, COLLECTION_ITEMS),
+        where("status", "==", STATUS_DISPOSED)
+    );
+    const disposedSnapshot = await getDocs(disposedQuery);
+    for (const disposedDoc of disposedSnapshot.docs) {
+        await deleteDoc(doc(db, COLLECTION_ITEMS, disposedDoc.id));
+    }
+
+    // 2. 檢查所有「待認領」物品是否滿 23 天或 30 天
     const itemsQuery = query(
         collection(db, COLLECTION_ITEMS),
         where("status", "==", STATUS_WAITING)
@@ -284,7 +296,7 @@ async function checkOverdueItems() {
             });
         }
 
-        // 上架滿30天且為一般物品，加入報廢批次
+        // 上架滿30天且為一般物品，寫入報廢批次紀錄並直接從 foundItems 刪除
         if (days >= 30 && isGeneralItem(item)) {
             const batchId = getDisposalBatchId(today);
 
@@ -338,10 +350,8 @@ async function checkOverdueItems() {
                     });
                 }
 
-                transaction.update(itemRef, {
-                    status: STATUS_DISPOSED,
-                    disposedAt: serverTimestamp()
-                });
+                // 寫入報廢紀錄後，直接從 foundItems 資料庫刪除該筆物品
+                transaction.delete(itemRef);
             });
         }
 
@@ -667,12 +677,16 @@ async function loadFoundItems() {
         const snapshot = await getDocs(collection(db, COLLECTION_ITEMS));
         adminItemList.innerHTML = "";
 
-        if (snapshot.empty) {
+        const activeDocs = snapshot.docs.filter(
+            (itemSnap) => itemSnap.data().status !== STATUS_DISPOSED
+        );
+
+        if (activeDocs.length === 0) {
             adminItemList.textContent = "目前沒有已刊登的物品。";
             return;
         }
 
-        for (const itemSnap of snapshot.docs) {
+        for (const itemSnap of activeDocs) {
             const item = itemSnap.data();
             const card = document.createElement("div");
             card.className = "record-card";

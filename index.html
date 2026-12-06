@@ -227,6 +227,7 @@
     const categorySelect = document.getElementById("category");
 
     let foundItems = [];
+    let disposedRecords = [];
 
     function isValuableCategory(category) {
         return VALUABLE_CATEGORIES.includes(category);
@@ -284,6 +285,7 @@
     function renderAnnouncements() {
         const announcements23 = [];
         const announcements30 = [];
+        const announcedDisposalIds = new Set();
 
         foundItems.forEach(item => {
             // 已領回或已領取不顯示公告
@@ -319,6 +321,7 @@
 
                     if (daysOver30 < GENERAL_DISPOSAL_ANNOUNCE_DAYS) {
                         const remainAnnounce = Math.max(1, GENERAL_DISPOSAL_ANNOUNCE_DAYS - Math.max(0, daysOver30));
+                        announcedDisposalIds.add(item.id);
                         announcements30.push(
                             `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理（本公告將於 ${remainAnnounce} 天後自動下架）。`
                         );
@@ -333,6 +336,29 @@
                 const nextAction = isValuable ? "移交警局" : "報廢處理";
                 announcements23.push(
                     `拾獲物「${name}」（保管於${storage}）已上架 ${days} 天，將於 ${remain} 天後滿30天並${nextAction}，請失主儘速認領！`
+                );
+            }
+        });
+
+        // 從 disposalLists 補充已從 foundItems 刪除、但仍在 3 天公告期內的一般報廢物品
+        disposedRecords.forEach(item => {
+            if (!item || isValuableCategory(item.category)) {
+                return;
+            }
+            if (item.itemId && announcedDisposalIds.has(item.itemId)) {
+                return;
+            }
+
+            const disposedDays = getDaysSince(item.disposedAt);
+            if (disposedDays !== null && disposedDays >= 0 && disposedDays < GENERAL_DISPOSAL_ANNOUNCE_DAYS) {
+                const remainAnnounce = Math.max(1, GENERAL_DISPOSAL_ANNOUNCE_DAYS - disposedDays);
+                const name = item.itemName || item.name || "未命名物品";
+                const storage = item.storageOffice || item.storagePoint || "保管單位";
+                if (item.itemId) {
+                    announcedDisposalIds.add(item.itemId);
+                }
+                announcements30.push(
+                    `【一般物品報廢公告】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定進行報廢處理（本公告將於 ${remainAnnounce} 天後自動下架）。`
                 );
             }
         });
@@ -372,12 +398,32 @@
         itemList.textContent = "資料讀取失敗，請檢查 Firebase 設定。";
     });
 
+    // 監聽報廢批次紀錄，讓已刪除的報廢一般物品仍可在公告欄顯示 3 天
+    onSnapshot(collection(db, "disposalLists"), (snapshot) => {
+        const list = [];
+        snapshot.docs.forEach(docSnap => {
+            const data = docSnap.data();
+            if (Array.isArray(data.items)) {
+                list.push(...data.items);
+            }
+        });
+        disposedRecords = list;
+        renderAnnouncements();
+    }, () => {
+        // 若 Firestore Rules 未開放一般訪客讀取 disposalLists，靜默略過不影響頁面運作
+        disposedRecords = [];
+    });
+
     function renderItems() {
 
         const keyword = searchInput.value.trim().toLowerCase();
         const selectedCategory = categorySelect.value;
 
         const filteredItems = foundItems.filter(item => {
+            // 隱藏已報廢物品，不渲染卡片框框
+            if (item.status === "已報廢") {
+                return false;
+            }
 
             const matchKeyword =
                 (item.itemName || "").toLowerCase().includes(keyword) ||
@@ -432,7 +478,7 @@
 
             const claimLink = document.createElement("a");
             claimLink.href = `claim.html?id=${item.id}`;
-            if (item.status === "已領回" || item.status === "已領取" || item.status === "已報廢" || item.status === "已送警局") {
+            if (item.status === "已領回" || item.status === "已領取" || item.status === "已送警局") {
                 claimLink.className = "claim-btn disabled";
                 claimLink.textContent = item.status === "已領回" || item.status === "已領取" ? "已領回結案" : item.status;
             } else if (isValuable) {

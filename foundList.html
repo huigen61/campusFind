@@ -179,6 +179,10 @@
         const selectedCategory = categorySelect.value;
 
         const filteredItems = foundItems.filter(item => {
+            // 隱藏已報廢物品，不渲染卡片框框
+            if (item.status === "已報廢") {
+                return false;
+            }
 
             const matchKeyword =
                 (item.itemName || "").toLowerCase().includes(keyword) ||
