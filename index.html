@@ -491,11 +491,11 @@
                 title.appendChild(badge);
             }
 
-            // 僅顯示公開資訊，隱藏物品描述（僅供管理員審核比對）
             const details = [
                 ["類別", item.category],
                 ["拾獲地點", item.location],
                 ["拾獲日期", item.date],
+                ["特徵", item.features || item.description],
                 ["保管據點", item.storagePoint]
             ];
 
