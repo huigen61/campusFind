@@ -151,13 +151,18 @@ function getPostDate(value) {
         return value;
     }
 
-    const date = new Date(value);
+    const date = new Date(String(value).trim().replace(/\//g, "-"));
 
     if (isNaN(date.getTime())) {
         return null;
     }
 
     return date;
+}
+
+// 統一的基準日期來源：算逾期天數與寫入報廢紀錄的 postDate 完全一致
+function getBaseDateValue(item) {
+    return item?.date || item?.postDate || item?.createdAt || null;
 }
 
 // 取得排序用的時間戳記（毫秒），抓不到則回傳 0
@@ -250,7 +255,7 @@ async function checkOverdueItems() {
     for (const itemDoc of snapshot.docs) {
         const item = itemDoc.data();
         const itemId = itemDoc.id;
-        const postRaw = item.date || item.postDate || item.createdAt;
+        const postRaw = getBaseDateValue(item);
 
         if (!postRaw) {
             continue;
@@ -319,6 +324,7 @@ async function checkOverdueItems() {
                 }
 
                 const latestItem = currentItem.data();
+                const consistentBaseDate = getBaseDateValue(latestItem) || "";
 
                 const disposalItem = {
                     itemId: itemId,
@@ -327,7 +333,7 @@ async function checkOverdueItems() {
                     features: latestItem.description || latestItem.features || "",
                     foundLocation: latestItem.location || latestItem.foundLocation || "",
                     storageOffice: latestItem.storagePoint || latestItem.storageOffice || "",
-                    postDate: latestItem.postDate || latestItem.createdAt || latestItem.date || "",
+                    postDate: consistentBaseDate,
                     disposedAt: new Date().toISOString(),
                     status: STATUS_DISPOSED
                 };
@@ -826,7 +832,7 @@ async function loadDisposalRecords() {
 
             const sortedGeneralItems = [...generalItems].sort((a, b) => {
                 const timeA = getSortTime(a.disposedAt || a.postDate || a.createdAt || a.date);
-                const timeB = getSortTime(b.disposedAt || b.postDate || b.createdAt || b.date);
+                const timeB = getSortTime(b.disposedAt || b.postDate || a.createdAt || b.date);
                 return timeB - timeA;
             });
 
