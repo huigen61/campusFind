@@ -26,7 +26,8 @@
     .required { color: #dc2626; }
     textarea, input[type="text"] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
     textarea { min-height: 100px; resize: vertical; }
-    .hint { font-size: 13px; color: #64748b; margin-top: 4px; }
+    .hint { font-size: 13px; color: #64748b; margin-top: 6px; line-height: 1.6; }
+    .hint strong { color: #1e293b; }
     button { width: 100%; padding: 12px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
     button:hover { background: #1d4ed8; }
     button:disabled { background: #94a3b8; cursor: not-allowed; }
@@ -69,13 +70,19 @@
     <div id="claimSection" class="form-section" style="display: none;">
       <h2>貴重物品認領申請</h2>
       <div id="valuableNotice" class="valuable-notice">
-        此物品屬於「貴重物品」（錢包、3C產品、證件），請填寫證明特徵描述與預約親領時段，提出申請並經管理員審核通過後再前往領取。
+        此物品屬於「貴重物品」（錢包、3C產品、證件），請依下方提示填寫證明資訊與預約親領時段，提出申請並經管理員審核通過後再前往領取。
       </div>
       <form id="claimForm">
         <div class="form-group">
-          <label for="proofDesc">證明特徵描述 <span class="required">*</span></label>
-          <textarea id="proofDesc" required placeholder="請輸入只有失主才知道的細節（例如：皮夾內證件末四碼、貼紙圖案、桌面桌布等）"></textarea>
-          <div class="hint">管理員將核對此描述與原始登錄特徵，相符後方可核准領取。</div>
+          <label id="proofLabel" for="proofDesc">證明特徵描述 <span class="required">*</span></label>
+          <textarea
+            id="proofDesc"
+            required
+            placeholder="請依類別填寫：錢包、3C產品只能輸入外觀顏色；學生證請輸入學號；身分證、健保卡請輸入姓名"
+          ></textarea>
+          <div id="proofHint" class="hint">
+            ※ 填寫提示：<strong>撿到錢包、3C產品</strong>只能輸入<strong>外觀顏色</strong>；<strong>撿到學生證</strong>請輸入<strong>學號</strong>；<strong>撿到身分證、健保卡</strong>請輸入<strong>姓名</strong>。
+          </div>
         </div>
 
         <div class="form-group">
@@ -90,6 +97,47 @@
       </form>
     </div>
   </div>
+
+  <script type="module">
+    function updateProofPrompt() {
+      const proofLabel = document.getElementById("proofLabel");
+      const proofDesc = document.getElementById("proofDesc");
+      const proofHint = document.getElementById("proofHint");
+      const category = (document.getElementById("itemCategory")?.textContent || "").trim();
+      const itemName = (document.getElementById("itemName")?.textContent || "").trim();
+      const features = (document.getElementById("itemFeatures")?.textContent || "").trim();
+      const fullText = `${itemName} ${features}`;
+
+      if (!proofLabel || !proofDesc || !proofHint) return;
+
+      if (category === "錢包" || category === "3C產品") {
+        proofLabel.innerHTML = '外觀顏色 <span class="required">*</span>';
+        proofDesc.placeholder = "請輸入外觀顏色（例如：黑色、深藍色、銀灰色）";
+        proofHint.innerHTML = "※ 提示：<strong>錢包、3C產品</strong>只能輸入<strong>外觀顏色</strong>，供管理員核對。";
+      } else if (category === "證件") {
+        if (fullText.includes("學生證")) {
+          proofLabel.innerHTML = '學號 <span class="required">*</span>';
+          proofDesc.placeholder = "請輸入學號（例如：B1234567）";
+          proofHint.innerHTML = "※ 提示：<strong>學生證</strong>請輸入<strong>學號</strong>，供管理員核對。";
+        } else if (fullText.includes("身分證") || fullText.includes("健保卡")) {
+          proofLabel.innerHTML = '姓名 <span class="required">*</span>';
+          proofDesc.placeholder = "請輸入姓名（例如：王小明）";
+          proofHint.innerHTML = "※ 提示：<strong>身分證、健保卡</strong>請輸入<strong>姓名</strong>，供管理員核對。";
+        } else {
+          proofLabel.innerHTML = '證件資訊（學號或姓名） <span class="required">*</span>';
+          proofDesc.placeholder = "學生證請輸入學號；身分證、健保卡請輸入姓名";
+          proofHint.innerHTML = "※ 提示：<strong>學生證</strong>請輸入<strong>學號</strong>；<strong>身分證、健保卡</strong>請輸入<strong>姓名</strong>。";
+        }
+      }
+    }
+
+    // 監聽 claim.js 填入物品類別與名稱後自動切換對應提示
+    const observer = new MutationObserver(updateProofPrompt);
+    ["itemCategory", "itemName", "itemFeatures"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  </script>
 
   <script type="module" src="./claim.js"></script>
 </body>
