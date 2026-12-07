@@ -25,7 +25,7 @@
     label { display: block; font-weight: bold; margin-bottom: 6px; }
     .required { color: #dc2626; }
     textarea, input[type="text"] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
-    textarea { min-height: 100px; resize: vertical; }
+    textarea { min-height: 110px; resize: vertical; }
     .hint { font-size: 13px; color: #64748b; margin-top: 6px; line-height: 1.6; }
     .hint strong { color: #1e293b; }
     button { width: 100%; padding: 12px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
@@ -70,18 +70,18 @@
     <div id="claimSection" class="form-section" style="display: none;">
       <h2>貴重物品認領申請</h2>
       <div id="valuableNotice" class="valuable-notice">
-        此物品屬於「貴重物品」（錢包、3C產品、證件），請依下方提示填寫證明資訊與預約親領時段，提出申請並經管理員審核通過後再前往領取。
+        此物品屬於「貴重物品」（錢包、3C產品、證件），請填寫<strong>詳細物品描述</strong>（不能只有顏色）與預約親領時段，經管理員核對相符後再前往領取。
       </div>
       <form id="claimForm">
         <div class="form-group">
-          <label id="proofLabel" for="proofDesc">證明特徵描述 <span class="required">*</span></label>
+          <label id="proofLabel" for="proofDesc">詳細物品描述 <span class="required">*</span></label>
           <textarea
             id="proofDesc"
             required
-            placeholder="請依類別填寫：錢包、3C產品只能輸入外觀顏色；學生證請輸入學號；身分證、健保卡請輸入姓名"
+            placeholder="請輸入詳細物品描述（不能只有顏色），例如：品牌/型號、顏色、款式、刮痕、吊飾、皮夾內層或證件資訊等細節"
           ></textarea>
           <div id="proofHint" class="hint">
-            ※ 填寫提示：<strong>撿到錢包、3C產品</strong>只能輸入<strong>外觀顏色</strong>；<strong>撿到學生證</strong>請輸入<strong>學號</strong>；<strong>撿到身分證、健保卡</strong>請輸入<strong>姓名</strong>。
+            ※ <strong>不能只填寫顏色</strong>！請寫出詳細物品描述（例如：外觀顏色＋品牌款式／吊飾／刮痕／內層或證件細節），供管理員比對核實。
           </div>
         </div>
 
@@ -99,44 +99,56 @@
   </div>
 
   <script type="module">
-    function updateProofPrompt() {
+    function updateDetailedProofPrompt() {
       const proofLabel = document.getElementById("proofLabel");
       const proofDesc = document.getElementById("proofDesc");
       const proofHint = document.getElementById("proofHint");
       const category = (document.getElementById("itemCategory")?.textContent || "").trim();
-      const itemName = (document.getElementById("itemName")?.textContent || "").trim();
-      const features = (document.getElementById("itemFeatures")?.textContent || "").trim();
-      const fullText = `${itemName} ${features}`;
 
       if (!proofLabel || !proofDesc || !proofHint) return;
 
-      if (category === "錢包" || category === "3C產品") {
-        proofLabel.innerHTML = '外觀顏色 <span class="required">*</span>';
-        proofDesc.placeholder = "請輸入外觀顏色（例如：黑色、深藍色、銀灰色）";
-        proofHint.innerHTML = "※ 提示：<strong>錢包、3C產品</strong>只能輸入<strong>外觀顏色</strong>，供管理員核對。";
+      proofLabel.innerHTML = '詳細物品描述 <span class="required">*</span>';
+
+      if (category === "錢包") {
+        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：深棕色短夾、拉鍊式零錢袋、內有證件夾層、邊角微磨損";
+        proofHint.innerHTML = "※ <strong>不能只填寫顏色</strong>！請描述錢包的款式、材質、顏色、夾層或配件等詳細特徵。";
+      } else if (category === "3C產品") {
+        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：黑色全罩式耳機、耳罩有貼紙／刮痕、附充電線或保護殼樣式";
+        proofHint.innerHTML = "※ <strong>不能只填寫顏色</strong>！請描述品牌／型號、外觀顏色、保護殼／貼紙／刮痕或配件等詳細特徵。";
       } else if (category === "證件") {
-        if (fullText.includes("學生證")) {
-          proofLabel.innerHTML = '學號 <span class="required">*</span>';
-          proofDesc.placeholder = "請輸入學號（例如：B1234567）";
-          proofHint.innerHTML = "※ 提示：<strong>學生證</strong>請輸入<strong>學號</strong>，供管理員核對。";
-        } else if (fullText.includes("身分證") || fullText.includes("健保卡")) {
-          proofLabel.innerHTML = '姓名 <span class="required">*</span>';
-          proofDesc.placeholder = "請輸入姓名（例如：王小明）";
-          proofHint.innerHTML = "※ 提示：<strong>身分證、健保卡</strong>請輸入<strong>姓名</strong>，供管理員核對。";
-        } else {
-          proofLabel.innerHTML = '證件資訊（學號或姓名） <span class="required">*</span>';
-          proofDesc.placeholder = "學生證請輸入學號；身分證、健保卡請輸入姓名";
-          proofHint.innerHTML = "※ 提示：<strong>學生證</strong>請輸入<strong>學號</strong>；<strong>身分證、健保卡</strong>請輸入<strong>姓名</strong>。";
-        }
+        proofDesc.placeholder = "請輸入詳細證件資訊與特徵，例如：證件種類、姓名、學號／卡面樣式或保護套特徵";
+        proofHint.innerHTML = "※ 請填寫清楚的證件資訊與辨識細節，不能只寫單一資訊或顏色。";
+      } else {
+        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：品牌/款式、顏色、花紋、刮痕或特殊細節";
+        proofHint.innerHTML = "※ <strong>不能只填寫顏色</strong>！請填寫詳細物品描述，供管理員審核比對。";
       }
     }
 
-    // 監聽 claim.js 填入物品類別與名稱後自動切換對應提示
-    const observer = new MutationObserver(updateProofPrompt);
-    ["itemCategory", "itemName", "itemFeatures"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el, { childList: true, characterData: true, subtree: true });
-    });
+    const observer = new MutationObserver(updateDetailedProofPrompt);
+    const catEl = document.getElementById("itemCategory");
+    if (catEl) {
+      observer.observe(catEl, { childList: true, characterData: true, subtree: true });
+    }
+    updateDetailedProofPrompt();
+
+    // 送出前防呆：避免只輸入單一顏色或過短描述
+    const claimForm = document.getElementById("claimForm");
+    const proofDescInput = document.getElementById("proofDesc");
+    const colorOnlyPattern = /^(黑|白|灰|銀|金|紅|橙|橘|黃|綠|藍|靛|紫|粉|棕|咖|米|深藍|淺藍|天藍|寶藍|藏青|墨綠|軍綠|酒紅|粉紅|玫瑰金|太空灰|銀灰)(色|系)?$/;
+
+    claimForm?.addEventListener(
+      "submit",
+      (event) => {
+        const text = (proofDescInput?.value || "").trim();
+        if (text.length < 4 || colorOnlyPattern.test(text)) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          alert("認領貴重物品不能只填寫顏色或過於簡略，請輸入詳細物品描述（例如款式、型號、花紋、刮痕或細節）！");
+          proofDescInput?.focus();
+        }
+      },
+      true
+    );
   </script>
 
   <script type="module" src="./claim.js"></script>
