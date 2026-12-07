@@ -78,11 +78,8 @@
           <textarea
             id="proofDesc"
             required
-            placeholder="請輸入詳細物品描述（不能只有顏色），例如：品牌/型號、顏色、款式、刮痕、吊飾、皮夾內層或證件資訊等細節"
+            placeholder="請輸入詳細物品描述（不能只有顏色），例如：霧面黑無線藍牙耳機，充電盒底部有小刮痕並套著透明矽膠套"
           ></textarea>
-          <div id="proofHint" class="hint">
-            ※ <strong>不能只填寫顏色</strong>！請寫出詳細物品描述（例如：外觀顏色＋品牌款式／吊飾／刮痕／內層或證件細節），供管理員比對核實。
-          </div>
         </div>
 
         <div class="form-group">
@@ -102,25 +99,20 @@
     function updateDetailedProofPrompt() {
       const proofLabel = document.getElementById("proofLabel");
       const proofDesc = document.getElementById("proofDesc");
-      const proofHint = document.getElementById("proofHint");
       const category = (document.getElementById("itemCategory")?.textContent || "").trim();
 
-      if (!proofLabel || !proofDesc || !proofHint) return;
+      if (!proofLabel || !proofDesc) return;
 
       proofLabel.innerHTML = '詳細物品描述 <span class="required">*</span>';
 
       if (category === "錢包") {
-        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：深棕色短夾、拉鍊式零錢袋、內有證件夾層、邊角微磨損";
-        proofHint.innerHTML = "※ <strong>不能只填寫顏色</strong>！請描述錢包的款式、材質、顏色、夾層或配件等詳細特徵。";
+        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：深咖啡色拉鍊短夾，內層有零錢袋與卡片夾層";
       } else if (category === "3C產品") {
-        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：黑色全罩式耳機、耳罩有貼紙／刮痕、附充電線或保護殼樣式";
-        proofHint.innerHTML = "※ <strong>不能只填寫顏色</strong>！請描述品牌／型號、外觀顏色、保護殼／貼紙／刮痕或配件等詳細特徵。";
+        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：霧面黑無線藍牙耳機，充電盒底部有小刮痕並套著透明矽膠套";
       } else if (category === "證件") {
-        proofDesc.placeholder = "請輸入詳細證件資訊與特徵，例如：證件種類、姓名、學號／卡面樣式或保護套特徵";
-        proofHint.innerHTML = "※ 請填寫清楚的證件資訊與辨識細節，不能只寫單一資訊或顏色。";
+        proofDesc.placeholder = "請輸入詳細證件資訊與特徵，例如：學生證／健保卡上的姓名與卡套樣式或辨識細節";
       } else {
-        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：品牌/款式、顏色、花紋、刮痕或特殊細節";
-        proofHint.innerHTML = "※ <strong>不能只填寫顏色</strong>！請填寫詳細物品描述，供管理員審核比對。";
+        proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：品牌款式、顏色、花紋或特殊辨識細節";
       }
     }
 
