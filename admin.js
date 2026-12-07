@@ -17,15 +17,13 @@ import {
     arrayUnion
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+
 // 集合名稱
 const COLLECTION_CLAIMS = "claimRequests";
 const COLLECTION_ITEMS = "foundItems";
 const COLLECTION_USERS = "users";
 const COLLECTION_NOTIFICATIONS = "notifications";
 const COLLECTION_DISPOSAL = "disposalLists";
-
-// 管理員帳號識別
-const ADMIN_USER_ID = "ADMIN001";
 
 // 物品狀態
 const STATUS_WAITING = "待認領";
@@ -128,9 +126,7 @@ function addButton(card, text, className, callback, options = {}) {
             await callback(extraValue);
             await Promise.all([
                 loadClaims(),
-                loadFoundItems(),
-                loadNotifications(),
-                loadDisposalRecords()
+                loadFoundItems()
             ]);
         } catch (error) {
             console.error(error);
@@ -194,7 +190,6 @@ function getSortTime(value) {
     return 0;
 }
 
-// 以日曆日期（當天 00:00:00）計算已刊登天數，避免時分秒造成跨天誤差
 function getDaysSincePost(postDate) {
     const date = getPostDate(postDate);
 
@@ -203,11 +198,9 @@ function getDaysSincePost(postDate) {
     }
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfPostDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
     return Math.floor(
-        (startOfToday.getTime() - startOfPostDay.getTime()) /
+        (now.getTime() - date.getTime()) /
         (1000 * 60 * 60 * 24)
     );
 }
@@ -237,7 +230,7 @@ function formatTimestamp(value) {
     return date.toLocaleString("zh-TW");
 }
 
-// 清理舊的「已報廢」資料、23天提醒（通知刊登者與管理員）及30天一般物品/貴重物品處理
+// 清理舊的「已報廢」資料、23天提醒及30天一般物品自動報廢並刪除
 async function checkOverdueItems() {
     // 1. 先將資料庫中先前已經標記為「已報廢」的殘留文件全部刪除
     const disposedQuery = query(
@@ -256,6 +249,7 @@ async function checkOverdueItems() {
     );
 
     const snapshot = await getDocs(itemsQuery);
+
     const today = new Date();
 
     for (const itemDoc of snapshot.docs) {
@@ -274,53 +268,31 @@ async function checkOverdueItems() {
         }
 
         const itemRef = doc(db, COLLECTION_ITEMS, itemId);
-        const itemTitle = item.itemName || item.name || "拾獲物品";
 
-        // 上架滿 23 天，建立提醒（通知刊登者與管理員）
-        if (days >= 23) {
-            if (item.userId) {
-                const userNoticeId = itemId + "_23day";
-                const userNoticeRef = doc(db, COLLECTION_NOTIFICATIONS, userNoticeId);
+        // 上架滿23天，建立提醒
+        if (days >= 23 && item.userId) {
+            const noticeId = itemId + "_23day";
 
-                await runTransaction(db, async (transaction) => {
-                    const noticeSnap = await transaction.get(userNoticeRef);
-                    const currentItem = await transaction.get(itemRef);
-
-                    if (
-                        !noticeSnap.exists() &&
-                        currentItem.exists() &&
-                        currentItem.data().status === STATUS_WAITING
-                    ) {
-                        const latestTitle = currentItem.data().itemName || currentItem.data().name || itemTitle;
-                        transaction.set(userNoticeRef, {
-                            notificationId: userNoticeId,
-                            userId: item.userId,
-                            content: `物品「${latestTitle}」已上架23天，請留意後續處理。`,
-                            type: "逾期提醒",
-                            isRead: false,
-                            sentTime: serverTimestamp()
-                        });
-                    }
-                });
-            }
-
-            const adminNoticeId = itemId + "_23day_admin";
-            const adminNoticeRef = doc(db, COLLECTION_NOTIFICATIONS, adminNoticeId);
+            const noticeRef = doc(
+                db,
+                COLLECTION_NOTIFICATIONS,
+                noticeId
+            );
 
             await runTransaction(db, async (transaction) => {
-                const adminNoticeSnap = await transaction.get(adminNoticeRef);
+                const noticeSnap = await transaction.get(noticeRef);
                 const currentItem = await transaction.get(itemRef);
 
                 if (
-                    !adminNoticeSnap.exists() &&
+                    !noticeSnap.exists() &&
                     currentItem.exists() &&
                     currentItem.data().status === STATUS_WAITING
                 ) {
-                    const latestTitle = currentItem.data().itemName || currentItem.data().name || itemTitle;
-                    transaction.set(adminNoticeRef, {
-                        notificationId: adminNoticeId,
-                        userId: ADMIN_USER_ID,
-                        content: `【管理員提醒】物品「${latestTitle}」已上架${days}天，請留意後續處理。`,
+                    const itemTitle = currentItem.data().itemName || currentItem.data().name || "拾獲物品";
+                    transaction.set(noticeRef, {
+                        notificationId: noticeId,
+                        userId: item.userId,
+                        content: `物品「${itemTitle}」已上架23天，請留意後續處理。`,
                         type: "逾期提醒",
                         isRead: false,
                         sentTime: serverTimestamp()
@@ -329,10 +301,15 @@ async function checkOverdueItems() {
             });
         }
 
-        // 上架滿 30 天且為一般物品，寫入報廢批次紀錄並直接從 foundItems 刪除
+        // 上架滿30天且為一般物品，寫入報廢批次紀錄並直接從 foundItems 刪除
         if (days >= 30 && isGeneralItem(item)) {
             const batchId = getDisposalBatchId(today);
-            const disposalRef = doc(db, COLLECTION_DISPOSAL, batchId);
+
+            const disposalRef = doc(
+                db,
+                COLLECTION_DISPOSAL,
+                batchId
+            );
 
             await runTransaction(db, async (transaction) => {
                 const currentItem = await transaction.get(itemRef);
@@ -367,7 +344,9 @@ async function checkOverdueItems() {
                     });
                 } else {
                     const scheduledDate = new Date(today);
-                    scheduledDate.setDate(scheduledDate.getDate() + 7);
+                    scheduledDate.setDate(
+                        scheduledDate.getDate() + 7
+                    );
 
                     transaction.set(disposalRef, {
                         batchNo: batchId,
@@ -382,7 +361,7 @@ async function checkOverdueItems() {
             });
         }
 
-        // 上架滿 30 天且為貴重物品，自動改為「已送警局」並發送通知
+        // 上架滿30天且為貴重物品，自動改為「已送警局」並發送通知
         if (days >= 30 && !isGeneralItem(item)) {
             await runTransaction(db, async (transaction) => {
                 const currentItem = await transaction.get(itemRef);
@@ -391,7 +370,7 @@ async function checkOverdueItems() {
                 }
 
                 const latestItem = currentItem.data();
-                const latestTitle = latestItem.itemName || latestItem.name || "貴重物品";
+                const itemTitle = latestItem.itemName || latestItem.name || "貴重物品";
 
                 transaction.update(itemRef, {
                     status: STATUS_POLICE,
@@ -404,7 +383,7 @@ async function checkOverdueItems() {
                     transaction.set(noticeRef, {
                         notificationId: noticeId,
                         userId: latestItem.userId,
-                        content: `貴重物品「${latestTitle}」已上架滿30天，依規定已移交警局處理。`,
+                        content: `貴重物品「${itemTitle}」已上架滿30天，依規定已移交警局處理。`,
                         type: "30天送警局通知",
                         isRead: false,
                         sentTime: serverTimestamp()
@@ -824,4 +803,149 @@ async function loadNotifications() {
     }
 }
 
-// 渲染「
+// 30天一般物品報廢（依最新日期由新到舊排列，日期越靠近現在越在上面）
+async function loadDisposalRecords() {
+    try {
+        disposalList.textContent = "正在載入報廢紀錄...";
+
+        const snapshot = await getDocs(
+            collection(db, COLLECTION_DISPOSAL)
+        );
+
+        disposalList.innerHTML = "";
+
+        if (snapshot.empty) {
+            disposalList.textContent = "目前沒有30天一般物品報廢紀錄。";
+            return;
+        }
+
+        const batchEntries = [];
+
+        for (const batchDoc of snapshot.docs) {
+            const batch = batchDoc.data();
+            const allItems = Array.isArray(batch.items) ? batch.items : [];
+            const generalItems = allItems.filter((item) => isGeneralItem(item));
+
+            if (generalItems.length === 0 && allItems.length > 0) {
+                continue;
+            }
+
+            const sortedGeneralItems = [...generalItems].sort((a, b) => {
+                const timeA = getSortTime(a.disposedAt || a.postDate || a.createdAt || a.date);
+                const timeB = getSortTime(b.disposedAt || b.postDate || a.createdAt || b.date);
+                return timeB - timeA;
+            });
+
+            const latestItemTime = sortedGeneralItems.length > 0
+                ? getSortTime(
+                    sortedGeneralItems[0].disposedAt ||
+                    sortedGeneralItems[0].postDate ||
+                    sortedGeneralItems[0].createdAt ||
+                    sortedGeneralItems[0].date
+                )
+                : 0;
+
+            const batchTime = Math.max(
+                getSortTime(batch.createDate),
+                getSortTime(batch.scheduledDate),
+                latestItemTime
+            );
+
+            batchEntries.push({
+                batchDoc,
+                batch,
+                generalItems: sortedGeneralItems,
+                batchTime
+            });
+        }
+
+        batchEntries.sort((a, b) => b.batchTime - a.batchTime);
+
+        if (batchEntries.length === 0) {
+            disposalList.textContent = "目前沒有30天一般物品報廢紀錄。";
+            return;
+        }
+
+        for (const { batchDoc, batch, generalItems } of batchEntries) {
+            const card = document.createElement("div");
+            card.className = "record-card";
+
+            const title = document.createElement("h3");
+            title.textContent = `報廢批次：${batch.batchNo || batchDoc.id}`;
+            card.appendChild(title);
+
+            addInfo(card, "批次編號", batch.batchNo || batchDoc.id);
+            addInfo(card, "建立日期", batch.createDate);
+            addInfo(card, "預計處理日期", batch.scheduledDate);
+            addInfo(card, "一般物品數量", generalItems.length);
+
+            if (generalItems.length === 0) {
+                addInfo(card, "物品資料", "此批次目前沒有一般物品。");
+            } else {
+                for (const item of generalItems) {
+                    const itemCard = document.createElement("div");
+                    itemCard.className = "record-card";
+
+                    const itemTitle = document.createElement("h4");
+                    itemTitle.textContent = item.itemName || "未命名物品";
+                    itemCard.appendChild(itemTitle);
+
+                    addInfo(itemCard, "物品編號", item.itemId);
+                    addInfo(itemCard, "物品類別", item.category);
+                    addInfo(itemCard, "拾獲地點", item.foundLocation);
+                    addInfo(itemCard, "存放單位", item.storageOffice);
+                    addInfo(itemCard, "上架日期", formatTimestamp(item.postDate));
+                    addInfo(itemCard, "目前狀態", item.status);
+
+                    card.appendChild(itemCard);
+                }
+            }
+
+            disposalList.appendChild(card);
+        }
+
+    } catch (error) {
+        console.error("讀取報廢紀錄失敗：", error);
+        disposalList.textContent =
+            "讀取報廢紀錄失敗：" + error.message;
+    }
+}
+
+onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+        alert("請先登入管理員帳號！");
+        loadingText.textContent = "請先登入管理員帳號。";
+        return;
+    }
+
+    try {
+        const userRef = doc(db, COLLECTION_USERS, "ADMIN001");
+        const userSnap = await getDoc(userRef);
+
+        if (
+            !userSnap.exists() ||
+            userSnap.data().role !== "管理員" ||
+            userSnap.data().email !== user.email
+        ) {
+            alert("您沒有管理員權限！");
+            loadingText.textContent = "您沒有管理員權限。";
+            return;
+        }
+
+        await checkOverdueItems();
+
+        loadClaims();
+        loadFoundItems();
+        loadNotifications();
+        loadDisposalRecords();
+
+    } catch (error) {
+        console.error("管理員後台載入錯誤：", error);
+
+        loadingText.textContent = "系統載入失敗。";
+        showAlert(
+            "管理員驗證或逾期檢查失敗：" +
+            (error.message || "請查看 Console 錯誤訊息。")
+        );
+    }
+});
