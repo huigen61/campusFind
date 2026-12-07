@@ -230,7 +230,8 @@
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
-    const GENERAL_DISPOSAL_ANNOUNCE_DAYS = 3; // 一般物品滿30天後僅公告3天，滿3天自動下架
+    const GENERAL_DISPOSAL_ANNOUNCE_DAYS = 3;  // 一般物品滿30天後僅公告3天，滿3天自動下架
+    const VALUABLE_POLICE_ANNOUNCE_DAYS = 30;  // 貴重物品送警後公告一個月（30天），期滿自動下架
 
     const itemList = document.getElementById("item-list");
     const announcementBox = document.getElementById("overdue-announcement");
@@ -324,11 +325,18 @@
 
             // ===== 30 天處置公告 =====
             if (isValuable) {
-                // 貴重物品：滿 30 天或已送警局，統一公告文字並持續保留
+                // 貴重物品：滿 30 天或已送警局，公告一個月（30天）後自動下架
                 if (isSentToPoliceItem(item, isValuable, days)) {
-                    announcements30.push(
-                        `【貴重物品移交警局】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「已送警局」。`
-                    );
+                    const policeDays = getDaysSince(item.policeTransferredAt);
+                    const daysSincePolice = policeDays !== null
+                        ? policeDays
+                        : (days !== null ? Math.max(0, days - 30) : 0);
+
+                    if (daysSincePolice < VALUABLE_POLICE_ANNOUNCE_DAYS) {
+                        announcements30.push(
+                            `【貴重物品移交警局】拾獲物「${name}」（原保管於${storage}）已逾30天無人認領，依規定「已送警局」。`
+                        );
+                    }
                     return;
                 }
             } else {
@@ -391,7 +399,7 @@
 
         if (announcements30.length > 0) {
             announcementBox.appendChild(
-                createAnnouncementBoard("🚨 滿 30 天處置公告（貴重物品長期公告／一般物品公告 3 天後下架）", announcements30, "30")
+                createAnnouncementBoard("🚨 滿 30 天處置公告（貴重物品公告一個月後下架／一般物品公告 3 天後下架）", announcements30, "30")
             );
         }
     }
