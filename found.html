@@ -52,7 +52,7 @@
             resize: vertical;
         }
 
-        .date-hint, .category-hint {
+        .date-hint, .category-hint, .desc-hint {
             margin-top: 6px;
             font-size: 12px;
             color: #64748b;
@@ -129,6 +129,7 @@
             <label>物品描述</label>
             <textarea id="item-description"
                       placeholder="請描述物品外觀或特徵"></textarea>
+            <div class="desc-hint" id="desc-hint"></div>
         </div>
 
         <div class="form-group">
@@ -167,6 +168,21 @@
     const categoryHint = document.getElementById("category-hint");
     const foundDateInput = document.getElementById("found-date");
     const dateHint = document.getElementById("date-hint");
+    const itemDescriptionInput = document.getElementById("item-description");
+    const descHint = document.getElementById("desc-hint");
+
+    function updateDescriptionPlaceholder(selected) {
+        if (selected === "錢包" || selected === "3C產品") {
+            itemDescriptionInput.placeholder = "請輸入外觀顏色就好（例如：黑色、深藍、銀灰色）";
+            descHint.textContent = "※ 錢包、3C產品請輸入外觀顏色就好。";
+        } else if (selected === "證件") {
+            itemDescriptionInput.placeholder = "請輸入名字，中間那個字請用 O 表示（例如：王O明）";
+            descHint.textContent = "※ 證件請輸入名字，中間那個字請用 O 表示。";
+        } else {
+            itemDescriptionInput.placeholder = "請描述物品外觀或特徵";
+            descHint.textContent = "";
+        }
+    }
 
     function updateCategoryHint() {
         const selected = itemCategorySelect.value;
@@ -177,9 +193,11 @@
             categoryHint.textContent = "※ 錢包、3C產品、證件屬貴重物品，失主須提出認領申請並經審核。";
             categoryHint.className = "category-hint";
         }
+        updateDescriptionPlaceholder(selected);
     }
 
     itemCategorySelect.addEventListener("change", updateCategoryHint);
+    updateDescriptionPlaceholder(itemCategorySelect.value);
 
     function getTodayDateString() {
         const now = new Date();
@@ -227,7 +245,7 @@
         const category = itemCategorySelect.value;
         const location = document.getElementById("found-location").value.trim();
         const date = foundDateInput.value;
-        const description = document.getElementById("item-description").value.trim();
+        const description = itemDescriptionInput.value.trim();
         const storagePoint = document.getElementById("storage-point").value;
 
         const currentToday = getTodayDateString();
