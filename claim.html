@@ -26,7 +26,7 @@
     .required { color: #dc2626; }
     textarea, input[type="text"], input[type="date"], select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; background: #fff; }
     textarea { min-height: 110px; resize: vertical; }
-    .pickup-controls { display: grid; grid-template-columns: 1.4fr 1.3fr 0.9fr 0.9fr; gap: 10px; align-items: center; }
+    .pickup-controls { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 10px; align-items: center; }
     .time-unit-wrap { display: flex; align-items: center; gap: 6px; }
     .time-unit-label { font-size: 14px; font-weight: bold; color: #475569; white-space: nowrap; }
     .hint { font-size: 13px; color: #64748b; margin-top: 6px; line-height: 1.6; }
@@ -40,6 +40,7 @@
     .alert-warning { background: #fef3c7; color: #92400e; }
     @media (max-width: 640px) {
       .pickup-controls { grid-template-columns: 1fr 1fr; }
+      .pickup-controls > input[type="date"] { grid-column: 1 / -1; }
     }
   </style>
 </head>
@@ -95,12 +96,6 @@
           <div class="pickup-controls">
             <input type="date" id="pickupDate" aria-label="預約日期" />
 
-            <select id="pickupPeriod" aria-label="時段區間">
-              <option value="">請選時段</option>
-              <option value="8:00-12:00">8:00-12:00</option>
-              <option value="13:00-16:00">13:00-16:00</option>
-            </select>
-
             <div class="time-unit-wrap">
               <select id="pickupHour" aria-label="時">
                 <option value="">時</option>
@@ -129,7 +124,7 @@
           </div>
 
           <input type="hidden" id="pickupSlot" name="pickupSlot" />
-          <div id="pickupHint" class="hint">請選擇預約日期、時段（8:00-12:00 或 13:00-16:00）以及預計前往的「時」與「分」。</div>
+          <div id="pickupHint" class="hint">請選擇預約日期以及預計前往的「時」與「分」。</div>
         </div>
 
         <button type="submit" id="submitBtn">送出貴重物品認領申請</button>
@@ -165,9 +160,8 @@
     }
     updateDetailedProofPrompt();
 
-    // 預約親領日期＋時段＋時＋分選單同步
+    // 預約親領日期＋時＋分選單同步
     const pickupDateEl = document.getElementById("pickupDate");
-    const pickupPeriodEl = document.getElementById("pickupPeriod");
     const pickupHourEl = document.getElementById("pickupHour");
     const pickupMinuteEl = document.getElementById("pickupMinute");
     const pickupSlotEl = document.getElementById("pickupSlot");
@@ -182,13 +176,12 @@
 
     function syncPickupSlotValue() {
       const dateVal = (pickupDateEl?.value || "").trim();
-      const periodVal = (pickupPeriodEl?.value || "").trim();
       const hourVal = (pickupHourEl?.value || "").trim();
       const minuteVal = (pickupMinuteEl?.value || "").trim();
 
-      if (dateVal && periodVal && hourVal && minuteVal) {
+      if (dateVal && hourVal && minuteVal) {
         const hh = hourVal.padStart(2, "0");
-        pickupSlotEl.value = `${dateVal} ${hh}:${minuteVal}（${periodVal}）`;
+        pickupSlotEl.value = `${dateVal} ${hh}:${minuteVal}`;
       } else {
         pickupSlotEl.value = "";
       }
@@ -203,11 +196,10 @@
     }
 
     pickupDateEl?.addEventListener("change", syncPickupSlotValue);
-    pickupPeriodEl?.addEventListener("change", syncPickupSlotValue);
     pickupHourEl?.addEventListener("change", syncPickupSlotValue);
     pickupMinuteEl?.addEventListener("change", syncPickupSlotValue);
 
-    // 送出前防呆：避免只輸入單一顏色、過短描述，或未完整選擇預約日期與時段
+    // 送出前防呆：避免只輸入單一顏色、過短描述，或未完整選擇預約日期與時分
     const claimForm = document.getElementById("claimForm");
     const proofDescInput = document.getElementById("proofDesc");
     const colorOnlyPattern = /^(黑|白|灰|銀|金|紅|橙|橘|黃|綠|藍|靛|紫|粉|棕|咖|米|深藍|淺藍|天藍|寶藍|藏青|墨綠|軍綠|酒紅|粉紅|玫瑰金|太空灰|銀灰)(色|系)?$/;
@@ -225,18 +217,15 @@
         }
 
         const isRequired = document.getElementById("pickupRequiredStar")?.style.display !== "none";
-        const hasAnyPickupInput = Boolean(
-          pickupPeriodEl?.value || pickupHourEl?.value || pickupMinuteEl?.value
-        );
+        const hasAnyPickupInput = Boolean(pickupHourEl?.value || pickupMinuteEl?.value);
 
         if (isRequired || hasAnyPickupInput) {
           syncPickupSlotValue();
-          if (!pickupDateEl?.value || !pickupPeriodEl?.value || !pickupHourEl?.value || !pickupMinuteEl?.value) {
+          if (!pickupDateEl?.value || !pickupHourEl?.value || !pickupMinuteEl?.value) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            alert("請完整選擇預約親領的「日期」、「時段（8:00-12:00 / 13:00-16:00）」以及「時」與「分」！");
+            alert("請完整選擇預約親領的「日期」以及「時」與「分」！");
             if (!pickupDateEl?.value) pickupDateEl?.focus();
-            else if (!pickupPeriodEl?.value) pickupPeriodEl?.focus();
             else if (!pickupHourEl?.value) pickupHourEl?.focus();
             else pickupMinuteEl?.focus();
           }
