@@ -77,6 +77,17 @@ function isGeneralItem(item) {
     return !VALUABLE_CATEGORIES.includes(item?.category || "");
 }
 
+// 取得物品描述（僅供管理員審核比對）
+function getAdminItemDescription(item) {
+    return (
+        item?.adminDescription ||
+        item?.description ||
+        item?.features ||
+        item?.itemDesc ||
+        ""
+    ).trim();
+}
+
 function showAlert(message, type = "error") {
     alertBox.textContent = message;
     alertBox.className = `alert alert-${type}`;
@@ -96,6 +107,20 @@ function addInfo(card, label, value) {
     const p = document.createElement("p");
     p.className = "info";
     p.textContent = label + "：" + (value || "未提供");
+    card.appendChild(p);
+}
+
+// 以醒目樣式顯示僅限管理員查看的物品描述，方便與認領證明比對
+function addSecretDescription(card, value) {
+    const p = document.createElement("p");
+    p.className = "info";
+    p.style.background = "#eff6ff";
+    p.style.borderLeft = "4px solid #1e3a8a";
+    p.style.padding = "8px 12px";
+    p.style.borderRadius = "6px";
+    p.style.color = "#1e3a8a";
+    p.style.fontWeight = "bold";
+    p.textContent = "物品描述（僅管理員可見）：" + (value || "未填寫");
     card.appendChild(p);
 }
 
@@ -126,7 +151,9 @@ function addButton(card, text, className, callback, options = {}) {
             await callback(extraValue);
             await Promise.all([
                 loadClaims(),
-                loadFoundItems()
+                loadFoundItems(),
+                loadNotifications(),
+                loadDisposalRecords()
             ]);
         } catch (error) {
             console.error(error);
@@ -160,12 +187,10 @@ function getPostDate(value) {
     return date;
 }
 
-// 統一的基準日期來源：算逾期天數與寫入報廢紀錄的 postDate 完全一致
 function getBaseDateValue(item) {
     return item?.date || item?.postDate || item?.createdAt || null;
 }
 
-// 取得排序用的時間戳記（毫秒），抓不到則回傳 0
 function getSortTime(value) {
     if (!value) return 0;
 
@@ -232,7 +257,6 @@ function formatTimestamp(value) {
 
 // 清理舊的「已報廢」資料、23天提醒及30天一般物品自動報廢並刪除
 async function checkOverdueItems() {
-    // 1. 先將資料庫中先前已經標記為「已報廢」的殘留文件全部刪除
     const disposedQuery = query(
         collection(db, COLLECTION_ITEMS),
         where("status", "==", STATUS_DISPOSED)
@@ -242,7 +266,6 @@ async function checkOverdueItems() {
         await deleteDoc(doc(db, COLLECTION_ITEMS, disposedDoc.id));
     }
 
-    // 2. 檢查所有「待認領」物品是否滿 23 天或 30 天
     const itemsQuery = query(
         collection(db, COLLECTION_ITEMS),
         where("status", "==", STATUS_WAITING)
@@ -330,7 +353,7 @@ async function checkOverdueItems() {
                     itemId: itemId,
                     itemName: latestItem.itemName || latestItem.name || "",
                     category: latestItem.category || "",
-                    features: latestItem.description || latestItem.features || "",
+                    features: getAdminItemDescription(latestItem),
                     foundLocation: latestItem.location || latestItem.foundLocation || "",
                     storageOffice: latestItem.storagePoint || latestItem.storageOffice || "",
                     postDate: consistentBaseDate,
@@ -356,7 +379,6 @@ async function checkOverdueItems() {
                     });
                 }
 
-                // 寫入報廢紀錄後，直接從 foundItems 資料庫刪除該筆物品
                 transaction.delete(itemRef);
             });
         }
@@ -504,7 +526,7 @@ async function deleteFoundItem(itemDocId) {
     showAlert("已刪除該筆刊登物品。", "success");
 }
 
-// 依搜尋關鍵字渲染認領審核卡片
+// 依搜尋關鍵字渲染認領審核卡片（含管理員專用物品描述對照）
 function renderFilteredClaims() {
     const keyword = (claimSearchInput?.value || "").trim().toLowerCase();
     claimList.innerHTML = "";
@@ -518,6 +540,7 @@ function renderFilteredClaims() {
         if (!keyword) return true;
         const itemTitle = itemData.itemName || itemData.name || claim.itemName || "";
         const requestId = claim.requestId || docId || "";
+        const secretDesc = getAdminItemDescription(itemData);
         const searchableText = [
             itemTitle,
             requestId,
@@ -525,6 +548,7 @@ function renderFilteredClaims() {
             userData.name,
             claim.applicantEmail,
             userData.email,
+            secretDesc,
             claim.proofDesc,
             claim.pickupSlot
         ]
@@ -560,7 +584,9 @@ function renderFilteredClaims() {
             maskEmail(userData.email || claim.applicantEmail)
         );
 
-        addInfo(card, "認領證明", claim.proofDesc);
+        // 管理員專用：直接顯示刊登者填寫的物品描述，方便比對申請人的認領證明
+        addSecretDescription(card, getAdminItemDescription(itemData));
+        addInfo(card, "申請人認領證明", claim.proofDesc);
         addInfo(card, "預約時段", claim.pickupSlot);
 
         const status = document.createElement("span");
@@ -704,6 +730,7 @@ async function loadFoundItems() {
             addInfo(card, "物品編號", itemSnap.id);
             addInfo(card, "刊登者帳號／學號", item.userId);
             addInfo(card, "物品類別", item.category);
+            addSecretDescription(card, getAdminItemDescription(item));
             addInfo(card, "拾獲地點", item.location || item.foundLocation);
             addInfo(card, "保管據點", item.storagePoint || item.storageOffice);
             addInfo(card, "目前狀態", item.status);
@@ -754,7 +781,6 @@ function renderNotificationCards(container, records, emptyMessage) {
     }
 }
 
-// 23天提醒與配對成功通知分區（依最新日期由新到舊排列）
 async function loadNotifications() {
     try {
         overdueNotificationList.textContent = "正在載入23天提醒通知紀錄...";
@@ -803,7 +829,6 @@ async function loadNotifications() {
     }
 }
 
-// 30天一般物品報廢（依最新日期由新到舊排列，日期越靠近現在越在上面）
 async function loadDisposalRecords() {
     try {
         disposalList.textContent = "正在載入報廢紀錄...";
@@ -832,7 +857,7 @@ async function loadDisposalRecords() {
 
             const sortedGeneralItems = [...generalItems].sort((a, b) => {
                 const timeA = getSortTime(a.disposedAt || a.postDate || a.createdAt || a.date);
-                const timeB = getSortTime(b.disposedAt || b.postDate || a.createdAt || b.date);
+                const timeB = getSortTime(b.disposedAt || b.postDate || b.createdAt || b.date);
                 return timeB - timeA;
             });
 
