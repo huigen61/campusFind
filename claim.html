@@ -104,6 +104,14 @@
             <div class="time-unit-wrap">
               <select id="pickupHour" aria-label="時">
                 <option value="">時</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+                <option value="11">11</option>
+                <option value="13">13</option>
+                <option value="14">14</option>
+                <option value="15">15</option>
+                <option value="16">16</option>
               </select>
               <span class="time-unit-label">時</span>
             </div>
@@ -157,7 +165,7 @@
     }
     updateDetailedProofPrompt();
 
-    // 預約親領日期＋時段＋時＋分選單聯動
+    // 預約親領日期＋時段＋時＋分選單同步
     const pickupDateEl = document.getElementById("pickupDate");
     const pickupPeriodEl = document.getElementById("pickupPeriod");
     const pickupHourEl = document.getElementById("pickupHour");
@@ -172,29 +180,6 @@
       return `${y}-${m}-${d}`;
     }
 
-    function populateHoursByPeriod(period) {
-      const prevHour = pickupHourEl.value;
-      pickupHourEl.innerHTML = '<option value="">時</option>';
-
-      let hours = [];
-      if (period === "8:00-12:00") {
-        hours = ["08", "09", "10", "11"];
-      } else if (period === "13:00-16:00") {
-        hours = ["13", "14", "15"];
-      }
-
-      hours.forEach((h) => {
-        const opt = document.createElement("option");
-        opt.value = h;
-        opt.textContent = h;
-        pickupHourEl.appendChild(opt);
-      });
-
-      if (hours.includes(prevHour)) {
-        pickupHourEl.value = prevHour;
-      }
-    }
-
     function syncPickupSlotValue() {
       const dateVal = (pickupDateEl?.value || "").trim();
       const periodVal = (pickupPeriodEl?.value || "").trim();
@@ -202,7 +187,8 @@
       const minuteVal = (pickupMinuteEl?.value || "").trim();
 
       if (dateVal && periodVal && hourVal && minuteVal) {
-        pickupSlotEl.value = `${dateVal} ${hourVal}:${minuteVal}（${periodVal}）`;
+        const hh = hourVal.padStart(2, "0");
+        pickupSlotEl.value = `${dateVal} ${hh}:${minuteVal}（${periodVal}）`;
       } else {
         pickupSlotEl.value = "";
       }
@@ -216,11 +202,8 @@
       pickupDateEl.value = today;
     }
 
-    pickupPeriodEl?.addEventListener("change", () => {
-      populateHoursByPeriod(pickupPeriodEl.value);
-      syncPickupSlotValue();
-    });
     pickupDateEl?.addEventListener("change", syncPickupSlotValue);
+    pickupPeriodEl?.addEventListener("change", syncPickupSlotValue);
     pickupHourEl?.addEventListener("change", syncPickupSlotValue);
     pickupMinuteEl?.addEventListener("change", syncPickupSlotValue);
 
