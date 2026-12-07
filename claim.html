@@ -24,8 +24,11 @@
     .form-group { margin-bottom: 16px; }
     label { display: block; font-weight: bold; margin-bottom: 6px; }
     .required { color: #dc2626; }
-    textarea, input[type="text"] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+    textarea, input[type="text"], input[type="date"], select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; background: #fff; }
     textarea { min-height: 110px; resize: vertical; }
+    .pickup-controls { display: grid; grid-template-columns: 1.4fr 1.3fr 0.9fr 0.9fr; gap: 10px; align-items: center; }
+    .time-unit-wrap { display: flex; align-items: center; gap: 6px; }
+    .time-unit-label { font-size: 14px; font-weight: bold; color: #475569; white-space: nowrap; }
     .hint { font-size: 13px; color: #64748b; margin-top: 6px; line-height: 1.6; }
     .hint strong { color: #1e293b; }
     button { width: 100%; padding: 12px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
@@ -35,6 +38,9 @@
     .alert-error { background: #fee2e2; color: #991b1b; }
     .alert-success { background: #dcfce7; color: #166534; }
     .alert-warning { background: #fef3c7; color: #92400e; }
+    @media (max-width: 640px) {
+      .pickup-controls { grid-template-columns: 1fr 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -83,11 +89,39 @@
         </div>
 
         <div class="form-group">
-          <label for="pickupSlot">
+          <label for="pickupDate">
             預約親領時段 <span id="pickupRequiredStar" class="required" style="display: none;">*</span>
           </label>
-          <input type="text" id="pickupSlot" placeholder="例如：2026-11-28 12:10-13:00" />
-          <div id="pickupHint" class="hint">貴重物品為必填，請填寫預計前往領取的時段。</div>
+          <div class="pickup-controls">
+            <input type="date" id="pickupDate" aria-label="預約日期" />
+
+            <select id="pickupPeriod" aria-label="時段區間">
+              <option value="">請選時段</option>
+              <option value="8:00-12:00">8:00-12:00</option>
+              <option value="13:00-16:00">13:00-16:00</option>
+            </select>
+
+            <div class="time-unit-wrap">
+              <select id="pickupHour" aria-label="時">
+                <option value="">時</option>
+              </select>
+              <span class="time-unit-label">時</span>
+            </div>
+
+            <div class="time-unit-wrap">
+              <select id="pickupMinute" aria-label="分">
+                <option value="">分</option>
+                <option value="00">00</option>
+                <option value="15">15</option>
+                <option value="30">30</option>
+                <option value="45">45</option>
+              </select>
+              <span class="time-unit-label">分</span>
+            </div>
+          </div>
+
+          <input type="hidden" id="pickupSlot" name="pickupSlot" />
+          <div id="pickupHint" class="hint">請選擇預約日期、時段（8:00-12:00 或 13:00-16:00）以及預計前往的「時」與「分」。</div>
         </div>
 
         <button type="submit" id="submitBtn">送出貴重物品認領申請</button>
@@ -123,7 +157,74 @@
     }
     updateDetailedProofPrompt();
 
-    // 送出前防呆：避免只輸入單一顏色或過短描述
+    // 預約親領日期＋時段＋時＋分選單聯動
+    const pickupDateEl = document.getElementById("pickupDate");
+    const pickupPeriodEl = document.getElementById("pickupPeriod");
+    const pickupHourEl = document.getElementById("pickupHour");
+    const pickupMinuteEl = document.getElementById("pickupMinute");
+    const pickupSlotEl = document.getElementById("pickupSlot");
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function populateHoursByPeriod(period) {
+      const prevHour = pickupHourEl.value;
+      pickupHourEl.innerHTML = '<option value="">時</option>';
+
+      let hours = [];
+      if (period === "8:00-12:00") {
+        hours = ["08", "09", "10", "11"];
+      } else if (period === "13:00-16:00") {
+        hours = ["13", "14", "15"];
+      }
+
+      hours.forEach((h) => {
+        const opt = document.createElement("option");
+        opt.value = h;
+        opt.textContent = h;
+        pickupHourEl.appendChild(opt);
+      });
+
+      if (hours.includes(prevHour)) {
+        pickupHourEl.value = prevHour;
+      }
+    }
+
+    function syncPickupSlotValue() {
+      const dateVal = (pickupDateEl?.value || "").trim();
+      const periodVal = (pickupPeriodEl?.value || "").trim();
+      const hourVal = (pickupHourEl?.value || "").trim();
+      const minuteVal = (pickupMinuteEl?.value || "").trim();
+
+      if (dateVal && periodVal && hourVal && minuteVal) {
+        pickupSlotEl.value = `${dateVal} ${hourVal}:${minuteVal}（${periodVal}）`;
+      } else {
+        pickupSlotEl.value = "";
+      }
+      pickupSlotEl.dispatchEvent(new Event("input", { bubbles: true }));
+      pickupSlotEl.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    if (pickupDateEl) {
+      const today = getTodayISO();
+      pickupDateEl.min = today;
+      pickupDateEl.value = today;
+    }
+
+    pickupPeriodEl?.addEventListener("change", () => {
+      populateHoursByPeriod(pickupPeriodEl.value);
+      syncPickupSlotValue();
+    });
+    pickupDateEl?.addEventListener("change", syncPickupSlotValue);
+    pickupHourEl?.addEventListener("change", syncPickupSlotValue);
+    pickupMinuteEl?.addEventListener("change", syncPickupSlotValue);
+
+    // 送出前防呆：避免只輸入單一顏色、過短描述，或未完整選擇預約日期與時段
     const claimForm = document.getElementById("claimForm");
     const proofDescInput = document.getElementById("proofDesc");
     const colorOnlyPattern = /^(黑|白|灰|銀|金|紅|橙|橘|黃|綠|藍|靛|紫|粉|棕|咖|米|深藍|淺藍|天藍|寶藍|藏青|墨綠|軍綠|酒紅|粉紅|玫瑰金|太空灰|銀灰)(色|系)?$/;
@@ -137,6 +238,25 @@
           event.stopImmediatePropagation();
           alert("認領貴重物品不能只填寫顏色或過於簡略，請輸入詳細物品描述（例如款式、型號、花紋、刮痕或細節）！");
           proofDescInput?.focus();
+          return;
+        }
+
+        const isRequired = document.getElementById("pickupRequiredStar")?.style.display !== "none";
+        const hasAnyPickupInput = Boolean(
+          pickupPeriodEl?.value || pickupHourEl?.value || pickupMinuteEl?.value
+        );
+
+        if (isRequired || hasAnyPickupInput) {
+          syncPickupSlotValue();
+          if (!pickupDateEl?.value || !pickupPeriodEl?.value || !pickupHourEl?.value || !pickupMinuteEl?.value) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            alert("請完整選擇預約親領的「日期」、「時段（8:00-12:00 / 13:00-16:00）」以及「時」與「分」！");
+            if (!pickupDateEl?.value) pickupDateEl?.focus();
+            else if (!pickupPeriodEl?.value) pickupPeriodEl?.focus();
+            else if (!pickupHourEl?.value) pickupHourEl?.focus();
+            else pickupMinuteEl?.focus();
+          }
         }
       },
       true
