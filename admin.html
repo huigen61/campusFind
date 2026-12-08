@@ -50,7 +50,7 @@
             margin-bottom: 20px;
         }
 
-        /* 三個功能切換按鈕 */
+        /* 功能切換按鈕 */
         .tab-bar {
             display: flex;
             flex-wrap: wrap;
@@ -151,7 +151,8 @@
         #adminItemList,
         #overdueNotificationList,
         #matchNotificationList,
-        #disposalList {
+        #disposalList,
+        #pickupScheduleList {
             text-align: left;
         }
 
@@ -207,9 +208,63 @@
             color: white;
         }
 
+        .save-desc-btn {
+            background: #2563eb;
+            color: white;
+        }
+
         .action-btn:disabled {
             background: #94a3b8;
             cursor: not-allowed;
+        }
+
+        /* 貴重物品詳細描述修改區 */
+        .desc-edit-box {
+            margin: 10px 0 12px;
+        }
+
+        .desc-textarea {
+            width: 100%;
+            min-height: 70px;
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-bottom: 8px;
+            resize: vertical;
+        }
+
+        /* 領取預約時間表 */
+        .schedule-filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin: 14px 0 18px;
+        }
+
+        .schedule-date-input {
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .schedule-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .schedule-table th,
+        .schedule-table td {
+            padding: 12px;
+            border: 1px solid #e5e7eb;
+            text-align: left;
+        }
+
+        .schedule-table th {
+            background: #f8fafc;
+            color: #334155;
         }
 
         #loadingText {
@@ -217,8 +272,10 @@
         }
 
         @media (max-width: 600px) {
-            .search-bar {
+            .search-bar,
+            .schedule-filter-bar {
                 flex-direction: column;
+                align-items: stretch;
             }
         }
     </style>
@@ -231,12 +288,12 @@
         <h1>校園失物招領系統｜管理員後台</h1>
 
         <p class="subtitle">
-            點選上方按鈕切換功能區塊，快速處理認領審核、通知分區與一般物品報廢。
+            點選上方按鈕切換功能區塊，快速處理認領審核、領取時間表、通知分區與一般物品報廢。
         </p>
 
         <div id="alertBox" class="alert"></div>
 
-        <!-- 三個功能切換按鈕 -->
+        <!-- 功能切換按鈕 -->
         <div class="tab-bar" role="tablist">
             <button type="button" id="tabBtnClaims" class="tab-btn active" data-tab="panelClaims">
                 認領審核申請
@@ -246,6 +303,9 @@
             </button>
             <button type="button" id="tabBtnDisposal" class="tab-btn" data-tab="panelDisposal">
                 30天一般物品報廢
+            </button>
+            <button type="button" id="tabBtnSchedule" class="tab-btn" data-tab="panelSchedule">
+                領取預約時間表
             </button>
         </div>
 
@@ -271,7 +331,7 @@
 
             <h3 class="sub-heading">已刊登物品管理（管理員刪除）</h3>
             <p class="section-description">
-                檢視所有刊登物品，並可刪除不當或重複刊登的物品。
+                檢視所有刊登物品，並可刪除不當或重複刊登的物品；若物品描述未按提示填寫，也可在此直接修改儲存。
             </p>
             <div id="adminItemList">
                 正在載入刊登物品...
@@ -309,6 +369,22 @@
 
             <div id="disposalList">
                 正在載入報廢紀錄...
+            </div>
+        </section>
+
+        <!-- 領取預約時間表 -->
+        <section id="panelSchedule" class="tab-panel">
+            <h2>領取預約時間表</h2>
+            <p class="section-description">
+                查看指定日期各時段預約前來領取物品的申請人與物品資訊。
+            </p>
+            <div class="schedule-filter-bar">
+                <label for="scheduleDateInput">預約日期：</label>
+                <input type="date" id="scheduleDateInput" class="schedule-date-input" />
+                <button type="button" id="refreshScheduleBtn" class="clear-btn">查詢時間表</button>
+            </div>
+            <div id="pickupScheduleList">
+                正在載入領取預約時間表...
             </div>
         </section>
 
