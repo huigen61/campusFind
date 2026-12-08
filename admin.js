@@ -11,7 +11,6 @@ import {
     where,
     doc,
     getDoc,
-    updateDoc,
     deleteDoc,
     runTransaction,
     serverTimestamp,
@@ -48,23 +47,10 @@ const overdueNotificationList = document.getElementById("overdueNotificationList
 const matchNotificationList = document.getElementById("matchNotificationList");
 const disposalList = document.getElementById("disposalList");
 
-// 新增：領取預約時間表元素
-const scheduleDateInput = document.getElementById("scheduleDateInput");
-const refreshScheduleBtn = document.getElementById("refreshScheduleBtn");
-const pickupScheduleList = document.getElementById("pickupScheduleList");
-
-// 暫存認領申請資料供即時搜尋與時間表使用
+// 暫存認領申請資料供即時搜尋使用
 let allClaimRecords = [];
 
-function getTodayDateString() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-}
-
-// 切換功能區塊
+// 切換三個功能區塊
 function initTabs() {
     const tabButtons = document.querySelectorAll(".tab-btn");
     const tabPanels = document.querySelectorAll(".tab-panel");
@@ -80,10 +66,6 @@ function initTabs() {
             const targetPanel = document.getElementById(targetId);
             if (targetPanel) {
                 targetPanel.classList.add("active");
-            }
-
-            if (targetId === "panelSchedule") {
-                renderPickupSchedule();
             }
         });
     });
@@ -140,55 +122,6 @@ function addSecretDescription(card, value) {
     p.style.fontWeight = "bold";
     p.textContent = "物品描述（僅管理員可見）：" + (value || "未填寫");
     card.appendChild(p);
-}
-
-// 新增：修改物品詳細描述
-async function updateItemDescription(itemDocId, newDescription) {
-    const trimmed = (newDescription || "").trim();
-    if (!trimmed) {
-        throw new Error("物品描述不能為空。");
-    }
-
-    const itemRef = doc(db, COLLECTION_ITEMS, itemDocId);
-    await updateDoc(itemRef, {
-        adminDescription: trimmed,
-        description: trimmed,
-        adminDescUpdatedAt: serverTimestamp()
-    });
-    showAlert("已更新物品詳細描述。", "success");
-}
-
-function addDescriptionEditor(card, itemDocId, currentDesc) {
-    const box = document.createElement("div");
-    box.className = "desc-edit-box";
-
-    const textarea = document.createElement("textarea");
-    textarea.className = "desc-textarea";
-    textarea.value = currentDesc || "";
-
-    const saveBtn = document.createElement("button");
-    saveBtn.type = "button";
-    saveBtn.textContent = "儲存描述";
-    saveBtn.className = "action-btn save-desc-btn";
-
-    saveBtn.addEventListener("click", async () => {
-        if (!confirm("確定要更新這筆物品的詳細描述嗎？")) {
-            return;
-        }
-        saveBtn.disabled = true;
-        try {
-            await updateItemDescription(itemDocId, textarea.value);
-            await Promise.all([loadClaims(), loadFoundItems()]);
-        } catch (error) {
-            console.error(error);
-            showAlert(error.message || "更新物品描述失敗，請稍後再試。");
-            saveBtn.disabled = false;
-        }
-    });
-
-    box.appendChild(textarea);
-    box.appendChild(saveBtn);
-    card.appendChild(box);
 }
 
 function addButton(card, text, className, callback, options = {}) {
@@ -703,79 +636,341 @@ function renderFilteredClaims() {
     }
 }
 
-// 新增：領取預約時間表
-function renderPickupSchedule() {
-    if (!pickupScheduleList) return;
-
-    const selectedDate = scheduleDateInput?.value || getTodayDateString();
-    if (scheduleDateInput && !scheduleDateInput.value) {
-        scheduleDateInput.value = selectedDate;
-    }
-
-    const rows = allClaimRecords
-        .filter(({ claim }) => {
-            const slotStr = String(claim.pickupSlot || "");
-            const dateStr = String(claim.pickupDate || "");
-            return slotStr.includes(selectedDate) || dateStr.startsWith(selectedDate);
-        })
-        .sort((a, b) =>
-            String(a.claim.pickupSlot || "").localeCompare(String(b.claim.pickupSlot || ""), "zh-Hant")
-        );
-
-    pickupScheduleList.innerHTML = "";
-
-    if (rows.length === 0) {
-        pickupScheduleList.textContent = `${selectedDate} 目前沒有預約領取紀錄。`;
-        return;
-    }
-
-    const table = document.createElement("table");
-    table.className = "schedule-table";
-
-    const thead = document.createElement("thead");
-    const trHead = document.createElement("tr");
-    ["預約時段", "認領人（學號）", "領取物品", "狀態"].forEach((text) => {
-        const th = document.createElement("th");
-        th.textContent = text;
-        trHead.appendChild(th);
-    });
-    thead.appendChild(trHead);
-    table.appendChild(thead);
-
-    const tbody = document.createElement("tbody");
-    for (const { claim, userData, itemData } of rows) {
-        const tr = document.createElement("tr");
-
-        const tdSlot = document.createElement("td");
-        tdSlot.textContent = claim.pickupSlot || "未提供";
-
-        const tdUser = document.createElement("td");
-        tdUser.textContent = `${userData.name || "未提供"}${claim.userId ? `（${claim.userId}）` : ""}`;
-
-        const tdItem = document.createElement("td");
-        tdItem.textContent = itemData.itemName || itemData.name || claim.itemName || "未命名物品";
-
-        const tdStatus = document.createElement("td");
-        tdStatus.textContent = claim.reviewStatus === "Pending" ? "待審核" : "已核准，等待領取";
-
-        tr.appendChild(tdSlot);
-        tr.appendChild(tdUser);
-        tr.appendChild(tdItem);
-        tr.appendChild(tdStatus);
-        tbody.appendChild(tr);
-    }
-
-    table.appendChild(tbody);
-    pickupScheduleList.appendChild(table);
-}
-
-scheduleDateInput?.addEventListener("change", renderPickupSchedule);
-refreshScheduleBtn?.addEventListener("click", renderPickupSchedule);
-
 async function loadClaims() {
     try {
         loadingText.style.display = "block";
         claimList.innerHTML = "";
 
         const q = query(
-            collection(db, COLLECTION_CLA
+            collection(db, COLLECTION_CLAIMS),
+            where("reviewStatus", "in", ["Pending", "Approved"])
+        );
+
+        const snapshot = await getDocs(q);
+        loadingText.style.display = "none";
+
+        const records = [];
+
+        for (const docSnap of snapshot.docs) {
+            const claim = docSnap.data();
+
+            let userData = {};
+            let itemData = {};
+
+            if (claim.userId) {
+                const userSnap = await getDoc(
+                    doc(db, COLLECTION_USERS, claim.userId)
+                );
+
+                if (userSnap.exists()) {
+                    userData = userSnap.data();
+                }
+            }
+
+            if (claim.itemId) {
+                const itemSnap = await getDoc(
+                    doc(db, COLLECTION_ITEMS, claim.itemId)
+                );
+
+                if (itemSnap.exists()) {
+                    itemData = itemSnap.data();
+                }
+            }
+
+            records.push({
+                docId: docSnap.id,
+                claim,
+                userData,
+                itemData
+            });
+        }
+
+        allClaimRecords = records;
+        renderFilteredClaims();
+
+    } catch (error) {
+        console.error("讀取認領申請失敗：", error);
+        loadingText.style.display = "none";
+        claimList.textContent = "讀取認領申請失敗：" + error.message;
+    }
+}
+
+claimSearchInput?.addEventListener("input", renderFilteredClaims);
+clearClaimSearchBtn?.addEventListener("click", () => {
+    claimSearchInput.value = "";
+    renderFilteredClaims();
+    claimSearchInput.focus();
+});
+
+async function loadFoundItems() {
+    try {
+        adminItemList.textContent = "正在載入刊登物品...";
+
+        const snapshot = await getDocs(collection(db, COLLECTION_ITEMS));
+        adminItemList.innerHTML = "";
+
+        const activeDocs = snapshot.docs.filter(
+            (itemSnap) => itemSnap.data().status !== STATUS_DISPOSED
+        );
+
+        if (activeDocs.length === 0) {
+            adminItemList.textContent = "目前沒有已刊登的物品。";
+            return;
+        }
+
+        for (const itemSnap of activeDocs) {
+            const item = itemSnap.data();
+            const card = document.createElement("div");
+            card.className = "record-card";
+
+            const title = document.createElement("h3");
+            title.textContent = item.itemName || item.name || "未命名物品";
+            card.appendChild(title);
+
+            addInfo(card, "物品編號", itemSnap.id);
+            addInfo(card, "刊登者帳號／學號", item.userId);
+            addInfo(card, "物品類別", item.category);
+            addSecretDescription(card, getAdminItemDescription(item));
+            addInfo(card, "拾獲地點", item.location || item.foundLocation);
+            addInfo(card, "保管據點", item.storagePoint || item.storageOffice);
+            addInfo(card, "目前狀態", item.status);
+
+            addButton(
+                card,
+                "刪除物品",
+                "reject-btn",
+                () => deleteFoundItem(itemSnap.id),
+                {
+                    confirmMessage: `確定要永久刪除物品「${item.itemName || item.name || itemSnap.id}」嗎？此操作無法復原。`
+                }
+            );
+
+            adminItemList.appendChild(card);
+        }
+    } catch (error) {
+        console.error("讀取刊登物品失敗：", error);
+        adminItemList.textContent = "讀取刊登物品失敗：" + error.message;
+    }
+}
+
+function renderNotificationCards(container, records, emptyMessage) {
+    container.innerHTML = "";
+
+    if (!records.length) {
+        container.textContent = emptyMessage;
+        return;
+    }
+
+    for (const docSnap of records) {
+        const notice = docSnap.data();
+
+        const card = document.createElement("div");
+        card.className = "record-card";
+
+        const title = document.createElement("h3");
+        title.textContent = notice.type || "通知紀錄";
+        card.appendChild(title);
+
+        addInfo(card, "通知編號", notice.notificationId || docSnap.id);
+        addInfo(card, "通知對象", notice.userId);
+        addInfo(card, "通知內容", notice.content || notice.message);
+        addInfo(card, "讀取狀態", notice.isRead ? "已讀" : "未讀");
+        addInfo(card, "建立時間", formatTimestamp(notice.sentTime || notice.createdAt));
+
+        container.appendChild(card);
+    }
+}
+
+async function loadNotifications() {
+    try {
+        overdueNotificationList.textContent = "正在載入23天提醒通知紀錄...";
+        matchNotificationList.textContent = "正在載入配對成功通知紀錄...";
+
+        const snapshot = await getDocs(
+            collection(db, COLLECTION_NOTIFICATIONS)
+        );
+
+        const sortedDocs = snapshot.docs.sort((a, b) => {
+            const timeA = getSortTime(a.data().sentTime || a.data().createdAt);
+            const timeB = getSortTime(b.data().sentTime || b.data().createdAt);
+            return timeB - timeA;
+        });
+
+        const overdueRecords = sortedDocs.filter((d) => {
+            const data = d.data();
+            const type = String(data.type || "");
+            const content = String(data.content || data.message || "");
+            return type.includes("逾期") || type.includes("23") || content.includes("23天");
+        });
+
+        const matchRecords = sortedDocs.filter((d) => {
+            const data = d.data();
+            const type = String(data.type || "");
+            const content = String(data.content || data.message || "");
+            return type.includes("配對") || content.includes("配對成功");
+        });
+
+        renderNotificationCards(
+            overdueNotificationList,
+            overdueRecords,
+            "目前沒有23天提醒通知紀錄。"
+        );
+
+        renderNotificationCards(
+            matchNotificationList,
+            matchRecords,
+            "目前沒有配對成功通知紀錄。"
+        );
+
+    } catch (error) {
+        console.error("讀取通知紀錄失敗：", error);
+        overdueNotificationList.textContent = "讀取通知紀錄失敗：" + error.message;
+        matchNotificationList.textContent = "讀取通知紀錄失敗：" + error.message;
+    }
+}
+
+async function loadDisposalRecords() {
+    try {
+        disposalList.textContent = "正在載入報廢紀錄...";
+
+        const snapshot = await getDocs(
+            collection(db, COLLECTION_DISPOSAL)
+        );
+
+        disposalList.innerHTML = "";
+
+        if (snapshot.empty) {
+            disposalList.textContent = "目前沒有30天一般物品報廢紀錄。";
+            return;
+        }
+
+        const batchEntries = [];
+
+        for (const batchDoc of snapshot.docs) {
+            const batch = batchDoc.data();
+            const allItems = Array.isArray(batch.items) ? batch.items : [];
+            const generalItems = allItems.filter((item) => isGeneralItem(item));
+
+            if (generalItems.length === 0 && allItems.length > 0) {
+                continue;
+            }
+
+            const sortedGeneralItems = [...generalItems].sort((a, b) => {
+                const timeA = getSortTime(a.disposedAt || a.postDate || a.createdAt || a.date);
+                const timeB = getSortTime(b.disposedAt || b.postDate || b.createdAt || b.date);
+                return timeB - timeA;
+            });
+
+            const latestItemTime = sortedGeneralItems.length > 0
+                ? getSortTime(
+                    sortedGeneralItems[0].disposedAt ||
+                    sortedGeneralItems[0].postDate ||
+                    sortedGeneralItems[0].createdAt ||
+                    sortedGeneralItems[0].date
+                )
+                : 0;
+
+            const batchTime = Math.max(
+                getSortTime(batch.createDate),
+                getSortTime(batch.scheduledDate),
+                latestItemTime
+            );
+
+            batchEntries.push({
+                batchDoc,
+                batch,
+                generalItems: sortedGeneralItems,
+                batchTime
+            });
+        }
+
+        batchEntries.sort((a, b) => b.batchTime - a.batchTime);
+
+        if (batchEntries.length === 0) {
+            disposalList.textContent = "目前沒有30天一般物品報廢紀錄。";
+            return;
+        }
+
+        for (const { batchDoc, batch, generalItems } of batchEntries) {
+            const card = document.createElement("div");
+            card.className = "record-card";
+
+            const title = document.createElement("h3");
+            title.textContent = `報廢批次：${batch.batchNo || batchDoc.id}`;
+            card.appendChild(title);
+
+            addInfo(card, "批次編號", batch.batchNo || batchDoc.id);
+            addInfo(card, "建立日期", batch.createDate);
+            addInfo(card, "預計處理日期", batch.scheduledDate);
+            addInfo(card, "一般物品數量", generalItems.length);
+
+            if (generalItems.length === 0) {
+                addInfo(card, "物品資料", "此批次目前沒有一般物品。");
+            } else {
+                for (const item of generalItems) {
+                    const itemCard = document.createElement("div");
+                    itemCard.className = "record-card";
+
+                    const itemTitle = document.createElement("h4");
+                    itemTitle.textContent = item.itemName || "未命名物品";
+                    itemCard.appendChild(itemTitle);
+
+                    addInfo(itemCard, "物品編號", item.itemId);
+                    addInfo(itemCard, "物品類別", item.category);
+                    addInfo(itemCard, "拾獲地點", item.foundLocation);
+                    addInfo(itemCard, "存放單位", item.storageOffice);
+                    addInfo(itemCard, "上架日期", formatTimestamp(item.postDate));
+                    addInfo(itemCard, "目前狀態", item.status);
+
+                    card.appendChild(itemCard);
+                }
+            }
+
+            disposalList.appendChild(card);
+        }
+
+    } catch (error) {
+        console.error("讀取報廢紀錄失敗：", error);
+        disposalList.textContent =
+            "讀取報廢紀錄失敗：" + error.message;
+    }
+}
+
+onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+        alert("請先登入管理員帳號！");
+        loadingText.textContent = "請先登入管理員帳號。";
+        return;
+    }
+
+    try {
+        const userRef = doc(db, COLLECTION_USERS, "ADMIN001");
+        const userSnap = await getDoc(userRef);
+
+        if (
+            !userSnap.exists() ||
+            userSnap.data().role !== "管理員" ||
+            userSnap.data().email !== user.email
+        ) {
+            alert("您沒有管理員權限！");
+            loadingText.textContent = "您沒有管理員權限。";
+            return;
+        }
+
+        await checkOverdueItems();
+
+        loadClaims();
+        loadFoundItems();
+        loadNotifications();
+        loadDisposalRecords();
+
+    } catch (error) {
+        console.error("管理員後台載入錯誤：", error);
+
+        loadingText.textContent = "系統載入失敗。";
+        showAlert(
+            "管理員驗證或逾期檢查失敗：" +
+            (error.message || "請查看 Console 錯誤訊息。")
+        );
+    }
+});
