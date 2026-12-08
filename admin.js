@@ -11,6 +11,7 @@ import {
     where,
     doc,
     getDoc,
+    updateDoc,
     deleteDoc,
     runTransaction,
     serverTimestamp,
@@ -47,10 +48,23 @@ const overdueNotificationList = document.getElementById("overdueNotificationList
 const matchNotificationList = document.getElementById("matchNotificationList");
 const disposalList = document.getElementById("disposalList");
 
-// 暫存認領申請資料供即時搜尋使用
+// 領取預約時間表元素
+const scheduleDateInput = document.getElementById("scheduleDateInput");
+const refreshScheduleBtn = document.getElementById("refreshScheduleBtn");
+const pickupScheduleList = document.getElementById("pickupScheduleList");
+
+// 暫存認領申請資料供即時搜尋與時間表使用
 let allClaimRecords = [];
 
-// 切換三個功能區塊
+function getTodayDateString() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+// 切換功能區塊
 function initTabs() {
     const tabButtons = document.querySelectorAll(".tab-btn");
     const tabPanels = document.querySelectorAll(".tab-panel");
@@ -66,6 +80,10 @@ function initTabs() {
             const targetPanel = document.getElementById(targetId);
             if (targetPanel) {
                 targetPanel.classList.add("active");
+            }
+
+            if (targetId === "panelSchedule") {
+                renderPickupSchedule();
             }
         });
     });
@@ -122,6 +140,55 @@ function addSecretDescription(card, value) {
     p.style.fontWeight = "bold";
     p.textContent = "物品描述（僅管理員可見）：" + (value || "未填寫");
     card.appendChild(p);
+}
+
+// 修改物品詳細描述
+async function updateItemDescription(itemDocId, newDescription) {
+    const trimmed = (newDescription || "").trim();
+    if (!trimmed) {
+        throw new Error("物品描述不能為空。");
+    }
+
+    const itemRef = doc(db, COLLECTION_ITEMS, itemDocId);
+    await updateDoc(itemRef, {
+        adminDescription: trimmed,
+        description: trimmed,
+        adminDescUpdatedAt: serverTimestamp()
+    });
+    showAlert("已更新物品詳細描述。", "success");
+}
+
+function addDescriptionEditor(card, itemDocId, currentDesc) {
+    const box = document.createElement("div");
+    box.className = "desc-edit-box";
+
+    const textarea = document.createElement("textarea");
+    textarea.className = "desc-textarea";
+    textarea.value = currentDesc || "";
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.textContent = "儲存描述";
+    saveBtn.className = "action-btn save-desc-btn";
+
+    saveBtn.addEventListener("click", async () => {
+        if (!confirm("確定要更新這筆物品的詳細描述嗎？")) {
+            return;
+        }
+        saveBtn.disabled = true;
+        try {
+            await updateItemDescription(itemDocId, textarea.value);
+            await Promise.all([loadClaims(), loadFoundItems()]);
+        } catch (error) {
+            console.error(error);
+            showAlert(error.message || "更新物品描述失敗，請稍後再試。");
+            saveBtn.disabled = false;
+        }
+    });
+
+    box.appendChild(textarea);
+    box.appendChild(saveBtn);
+    card.appendChild(box);
 }
 
 function addButton(card, text, className, callback, options = {}) {
@@ -636,6 +703,85 @@ function renderFilteredClaims() {
     }
 }
 
+// 領取預約時間表
+function renderPickupSchedule() {
+    if (!pickupScheduleList) return;
+
+    const selectedDate = scheduleDateInput?.value || getTodayDateString();
+    if (scheduleDateInput && !scheduleDateInput.value) {
+        scheduleDateInput.value = selectedDate;
+    }
+
+    const rows = allClaimRecords
+        .filter(({ claim }) => {
+            const slotStr = String(claim.pickupSlot || "");
+            const dateStr = String(claim.pickupDate || "");
+            return slotStr.includes(selectedDate) || dateStr.startsWith(selectedDate);
+        })
+        .sort((a, b) =>
+            String(a.claim.pickupSlot || "").localeCompare(String(b.claim.pickupSlot || ""), "zh-Hant")
+        );
+
+    pickupScheduleList.innerHTML = "";
+
+    if (rows.length === 0) {
+        pickupScheduleList.textContent = `${selectedDate} 目前沒有預約領取紀錄。`;
+        return;
+    }
+
+    const table = document.createElement("table");
+    table.className = "schedule-table";
+
+    const thead = document.createElement("thead");
+    const trHead = document.createElement("tr");
+    ["預約時段", "認領人（學號）", "領取物品", "狀態", "操作"].forEach((text) => {
+        const th = document.createElement("th");
+        th.textContent = text;
+        trHead.appendChild(th);
+    });
+    thead.appendChild(trHead);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (const { docId, claim, userData, itemData } of rows) {
+        const tr = document.createElement("tr");
+
+        const tdSlot = document.createElement("td");
+        tdSlot.textContent = claim.pickupSlot || "未提供";
+
+        const tdUser = document.createElement("td");
+        tdUser.textContent = `${userData.name || "未提供"}${claim.userId ? `（${claim.userId}）` : ""}`;
+
+        const tdItem = document.createElement("td");
+        tdItem.textContent = itemData.itemName || itemData.name || claim.itemName || "未命名物品";
+
+        const tdStatus = document.createElement("td");
+        tdStatus.textContent = claim.reviewStatus === "Pending" ? "待審核" : "已核准，等待領取";
+
+        const tdAction = document.createElement("td");
+        if (claim.reviewStatus === "Approved") {
+            addButton(tdAction, "現場領取完成", "approve-btn", () =>
+                updateClaim(docId, "complete")
+            );
+        } else {
+            tdAction.textContent = "—";
+        }
+
+        tr.appendChild(tdSlot);
+        tr.appendChild(tdUser);
+        tr.appendChild(tdItem);
+        tr.appendChild(tdStatus);
+        tr.appendChild(tdAction);
+        tbody.appendChild(tr);
+    }
+
+    table.appendChild(tbody);
+    pickupScheduleList.appendChild(table);
+}
+
+scheduleDateInput?.addEventListener("change", renderPickupSchedule);
+refreshScheduleBtn?.addEventListener("click", renderPickupSchedule);
+
 async function loadClaims() {
     try {
         loadingText.style.display = "block";
@@ -687,6 +833,7 @@ async function loadClaims() {
 
         allClaimRecords = records;
         renderFilteredClaims();
+        renderPickupSchedule();
 
     } catch (error) {
         console.error("讀取認領申請失敗：", error);
@@ -734,6 +881,8 @@ async function loadFoundItems() {
             addInfo(card, "拾獲地點", item.location || item.foundLocation);
             addInfo(card, "保管據點", item.storagePoint || item.storageOffice);
             addInfo(card, "目前狀態", item.status);
+
+            addDescriptionEditor(card, itemSnap.id, getAdminItemDescription(item));
 
             addButton(
                 card,
@@ -857,7 +1006,7 @@ async function loadDisposalRecords() {
 
             const sortedGeneralItems = [...generalItems].sort((a, b) => {
                 const timeA = getSortTime(a.disposedAt || a.postDate || a.createdAt || a.date);
-                const timeB = getSortTime(b.disposedAt || b.postDate || b.createdAt || b.date);
+                const timeB = getSortTime(b.disposedAt || b.postDate || a.createdAt || b.date);
                 return timeB - timeA;
             });
 
