@@ -295,6 +295,7 @@
             );
 
             const keyword = itemName.toLowerCase();
+            console.log("【除錯】拾獲物關鍵字：", keyword, "｜協尋中筆數：", lostSnap.size);
 
             for (const lostDoc of lostSnap.docs) {
                 const lostData = lostDoc.data();
@@ -303,38 +304,52 @@
 
                 if (lostName && (lostName.includes(keyword) || keyword.includes(lostName))) {
                     matchedCount++;
+                    console.log("【除錯】配對到遺失物：", lostDoc.id, lostData);
 
-                    // 將協尋狀態改為「已配對到疑似物品」
                     await updateDoc(doc(db, "lostReports", lostDoc.id), {
                         status: "已配對到疑似物品"
                     });
 
-                    // 發送系統小鈴鐺通知給遺失者
-                    if (lostData.userId) {
+                    const ownerIdRaw = lostData.userId || lostData.studentId || lostData.uid || lostData.ownerId || "";
+                    const ownerId = String(ownerIdRaw).trim();
+                    console.log("【除錯】遺失者 ownerId：", ownerId);
+
+                    if (ownerId) {
+                        const normalizedId = ownerId.includes("@")
+                            ? ownerId.split("@")[0].toUpperCase()
+                            : ownerId.toUpperCase();
+
                         await addDoc(collection(db, "notifications"), {
-                            userId: lostData.userId,
+                            userId: normalizedId,
                             type: "遺失物配對通知",
                             content: `您協尋的「${lostOriginalName}」已有相似拾獲物「${itemName}」（拾獲地點：${location}）上架，請前往失物列表查看並提出認領！`,
                             isRead: false,
                             createdAt: serverTimestamp()
                         });
+                        console.log("【除錯】已寫入 notifications，userId =", normalizedId);
 
-                        // 組合學校 Outlook 信箱並寄送 Email 通知
-                        const recipientEmail = `${lostData.userId.toLowerCase()}@${SCHOOL_EMAIL_DOMAIN}`;
+                        const recipientEmail = `${normalizedId.toLowerCase()}@${SCHOOL_EMAIL_DOMAIN}`;
+                        console.log("【除錯】準備寄信至：", recipientEmail);
+
                         if (window.emailjs) {
                             try {
-                                await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+                                const res = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
                                     to_email: recipientEmail,
                                     lost_item_name: lostOriginalName,
                                     found_item_name: itemName,
                                     found_location: location,
                                     storage_point: storagePoint
                                 });
+                                console.log("【除錯】EmailJS 寄信成功：", res);
                                 emailSentCount++;
                             } catch (mailError) {
-                                console.error(`寄送通知信至 ${recipientEmail} 失敗：`, mailError);
+                                console.error(`【除錯】寄送通知信至 ${recipientEmail} 失敗：`, mailError);
                             }
+                        } else {
+                            console.warn("【除錯】window.emailjs 未載入");
                         }
+                    } else {
+                        console.warn("【除錯】這筆遺失物沒有找到 userId 欄位，請看上面印出的 lostData 欄位名稱！");
                     }
                 }
             }
