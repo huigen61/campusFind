@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>遺失物協尋 - 校園失物招領系統</title>
 
+    <!-- 載入 EmailJS SDK -->
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
     <style>
         body {
             margin: 0;
@@ -73,6 +76,11 @@
 
         button:hover {
             background: #0369a1;
+        }
+
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
         }
 
         .lost-item {
@@ -185,15 +193,27 @@
         serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+    // EmailJS 設定值
+    const EMAILJS_PUBLIC_KEY = "YGboKCcL5p-Q3Izl-";
+    const EMAILJS_SERVICE_ID = "service_zdvmfd5";
+    const EMAILJS_TEMPLATE_ID = "template_w6lac59";
+    const SCHOOL_EMAIL_DOMAIN = "cgu.edu.tw";
+
+    if (window.emailjs) {
+        emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+    }
+
     const lostForm = document.getElementById("lost-form");
     const submitBtn = document.getElementById("submit-btn");
     const lostBoard = document.getElementById("lost-board");
 
     // 限制遺失日期不可選擇未來日期
     const lostDateInput = document.getElementById("lost-date");
-    const today = new Date();
-    const maxDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    lostDateInput.max = maxDate;
+    function getTodayDateString() {
+        const today = new Date();
+        return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    }
+    lostDateInput.max = getTodayDateString();
 
     // 1. 送出遺失協尋並自動比對現有拾獲物
     lostForm.addEventListener("submit", async (e) => {
@@ -213,6 +233,14 @@
         const lostDate = document.getElementById("lost-date").value;
         const featureDesc = document.getElementById("feature-desc").value.trim();
 
+        const maxAllowedDate = getTodayDateString();
+        if (!lostDate || lostDate > maxAllowedDate) {
+            alert(`遺失日期不可晚於今天（${maxAllowedDate}），請重新選擇！`);
+            lostDateInput.max = maxAllowedDate;
+            lostDateInput.value = maxAllowedDate;
+            return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.textContent = "登記並自動比對拾獲物中...";
 
@@ -222,17 +250,19 @@
                 query(collection(db, "foundItems"), where("status", "==", "待認領"))
             );
 
-            let matchedItemName = "";
+            let matchedFoundData = null;
             const keyword = itemName.toLowerCase();
 
-            foundSnap.forEach((docSnap) => {
+            for (const docSnap of foundSnap.docs) {
                 const f = docSnap.data();
                 const fName = (f.itemName || f.name || "").toLowerCase();
                 if (fName && (fName.includes(keyword) || keyword.includes(fName))) {
-                    matchedItemName = f.itemName || f.name;
+                    matchedFoundData = f;
+                    break;
                 }
-            });
+            }
 
+            const matchedItemName = matchedFoundData ? (matchedFoundData.itemName || matchedFoundData.name || "") : "";
             const matchStatus = matchedItemName ? "已配對到疑似物品" : "協尋中";
 
             await addDoc(collection(db, "lostReports"), {
@@ -246,13 +276,48 @@
                 createdAt: serverTimestamp()
             });
 
-            if (matchedItemName) {
-                alert(`協尋登記成功！\n系統發現拾獲物列表中有相似物品「${matchedItemName}」，請前往失物列表查看並提出認領！`);
+            let emailSent = false;
+
+            if (matchedItemName && matchedFoundData) {
+                const foundLocation = matchedFoundData.location || matchedFoundData.foundLocation || "未註明";
+                const storagePoint = matchedFoundData.storagePoint || "未註明";
+
+                // 寫入系統小鈴鐺通知
+                await addDoc(collection(db, "notifications"), {
+                    userId: userId,
+                    type: "遺失物配對通知",
+                    content: `您協尋的「${itemName}」已有相似拾獲物「${matchedItemName}」（拾獲地點：${foundLocation}）上架，請前往失物列表查看並提出認領！`,
+                    isRead: false,
+                    createdAt: serverTimestamp()
+                });
+
+                // 寄送 Email 通知至失主學校信箱
+                if (user.email && window.emailjs) {
+                    const recipientEmail = user.email.toLowerCase().includes("@")
+                        ? user.email.toLowerCase()
+                        : `${userId.toLowerCase()}@${SCHOOL_EMAIL_DOMAIN}`;
+
+                    try {
+                        await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+                            to_email: recipientEmail,
+                            lost_item_name: itemName,
+                            found_item_name: matchedItemName,
+                            found_location: foundLocation,
+                            storage_point: storagePoint
+                        });
+                        emailSent = true;
+                    } catch (mailError) {
+                        console.error(`寄送通知信至 ${recipientEmail} 失敗：`, mailError);
+                    }
+                }
+
+                alert(`協尋登記成功！\n系統發現拾獲物列表中有相似物品「${matchedItemName}」，已發送系統通知${emailSent ? "與學校信箱通知" : ""}，請前往失物列表查看並提出認領！`);
             } else {
                 alert("協尋登記成功！目前狀態為「協尋中」，可至個人專區查看進度。");
             }
 
             lostForm.reset();
+            lostDateInput.max = getTodayDateString();
         } catch (error) {
             console.error("協尋登記失敗：", error);
             alert("登記失敗，請檢查網路或資料庫權限！");
