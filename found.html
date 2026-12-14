@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拾獲物刊登 - 校園失物招領系統</title>
 
+    <!-- 載入 EmailJS SDK -->
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
     <style>
         body {
             margin: 0;
@@ -160,6 +163,16 @@
         serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+    // EmailJS 設定值
+    const EMAILJS_PUBLIC_KEY = "YGboKCcL5p-Q3Izl-";
+    const EMAILJS_SERVICE_ID = "service_rjhjybl";
+    const EMAILJS_TEMPLATE_ID = "template_w6lac59";
+    const SCHOOL_EMAIL_DOMAIN = "cgu.edu.tw";
+
+    if (window.emailjs) {
+        emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+    }
+
     const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
 
     const foundForm = document.getElementById("found-form");
@@ -276,6 +289,7 @@
 
             // 2. 自動比對「協尋中」的遺失物並更新狀態＋發送通知
             let matchedCount = 0;
+            let emailSentCount = 0;
             const lostSnap = await getDocs(
                 query(collection(db, "lostReports"), where("status", "==", "協尋中"))
             );
@@ -284,7 +298,8 @@
 
             for (const lostDoc of lostSnap.docs) {
                 const lostData = lostDoc.data();
-                const lostName = (lostData.itemName || lostData.name || "").toLowerCase();
+                const lostOriginalName = lostData.itemName || lostData.name || "";
+                const lostName = lostOriginalName.toLowerCase();
 
                 if (lostName && (lostName.includes(keyword) || keyword.includes(lostName))) {
                     matchedCount++;
@@ -299,16 +314,33 @@
                         await addDoc(collection(db, "notifications"), {
                             userId: lostData.userId,
                             type: "遺失物配對通知",
-                            content: `您協尋的「${lostData.itemName || lostData.name}」已有相似拾獲物「${itemName}」（拾獲地點：${location}）上架，請前往失物列表查看並提出認領！`,
+                            content: `您協尋的「${lostOriginalName}」已有相似拾獲物「${itemName}」（拾獲地點：${location}）上架，請前往失物列表查看並提出認領！`,
                             isRead: false,
                             createdAt: serverTimestamp()
                         });
+
+                        // 組合學校 Outlook 信箱並寄送 Email 通知
+                        const recipientEmail = `${lostData.userId.toLowerCase()}@${SCHOOL_EMAIL_DOMAIN}`;
+                        if (window.emailjs) {
+                            try {
+                                await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+                                    to_email: recipientEmail,
+                                    lost_item_name: lostOriginalName,
+                                    found_item_name: itemName,
+                                    found_location: location,
+                                    storage_point: storagePoint
+                                });
+                                emailSentCount++;
+                            } catch (mailError) {
+                                console.error(`寄送通知信至 ${recipientEmail} 失敗：`, mailError);
+                            }
+                        }
                     }
                 }
             }
 
             if (matchedCount > 0) {
-                alert(`拾獲物刊登成功！\n系統已自動配對到 ${matchedCount} 筆相似的遺失協尋，並發送系統通知給失主。`);
+                alert(`拾獲物刊登成功！\n系統已自動配對到 ${matchedCount} 筆相似的遺失協尋，並發送系統通知${emailSentCount > 0 ? `與學校信箱通知（${emailSentCount} 封）` : ""}給失主。`);
             } else {
                 alert("拾獲物刊登成功！");
             }
