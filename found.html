@@ -212,6 +212,37 @@
     itemCategorySelect.addEventListener("change", updateCategoryHint);
     updateDescriptionPlaceholder(itemCategorySelect.value);
 
+    function validateDescriptionByCategory(selectedCategory, desc) {
+        const trimmed = desc.trim();
+
+        if (selectedCategory === "錢包" || selectedCategory === "3C產品") {
+            if (!trimmed) {
+                alert(`「${selectedCategory}」請輸入外觀顏色（例如：黑色、深藍、銀灰色），不可留白或填寫其他資訊！`);
+                itemDescriptionInput.focus();
+                return false;
+            }
+
+            // 禁止英文、數字、金額、品牌型號、標點或非顏色敘述
+            const colorOnlyPattern = /^(深|淺|亮|暗|粉|米|銀|金|酒|墨|天|湖水|寶|草|橘|橙|棕|咖啡|駝|卡其)?(黑|白|灰|銀|金|紅|藍|綠|黃|紫|粉|橘|橙|棕|咖啡|駝|卡其|透明)(色)?([、\/／配與和](深|淺|亮|暗|粉|米|銀|金|酒|墨|天|湖水|寶|草|橘|橙|棕|咖啡|駝|卡其|透明)(色)?)?$/;
+            if (!colorOnlyPattern.test(trimmed)) {
+                alert(`「${selectedCategory}」描述只能填寫外觀顏色（例如：黑色、深藍、銀灰色），請勿輸入型號、品牌、金額或額外文字！`);
+                itemDescriptionInput.focus();
+                return false;
+            }
+        }
+
+        if (selectedCategory === "證件") {
+            const maskedNamePattern = /^[\u4e00-\u9fa5][Oo0Xx＊*][\u4e00-\u9fa5]$/;
+            if (!maskedNamePattern.test(trimmed)) {
+                alert("「證件」描述只能輸入第一個姓氏與名字最後一個字，中間請用 O 表示（例如：王O明），請勿輸入完整姓名或其他文字！");
+                itemDescriptionInput.focus();
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     function getTodayDateString() {
         const now = new Date();
         const yyyy = now.getFullYear();
@@ -267,6 +298,10 @@
             foundDateInput.max = currentToday;
             foundDateInput.value = currentToday;
             foundDateInput.focus();
+            return;
+        }
+
+        if (!validateDescriptionByCategory(category, description)) {
             return;
         }
 
