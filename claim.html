@@ -160,7 +160,7 @@
     }
     updateDetailedProofPrompt();
 
-    // 預約親領日期＋時＋分選單同步
+    // 預約親領日期＋時＋分選單同步與過去時間禁用
     const pickupDateEl = document.getElementById("pickupDate");
     const pickupHourEl = document.getElementById("pickupHour");
     const pickupMinuteEl = document.getElementById("pickupMinute");
@@ -189,17 +189,62 @@
       pickupSlotEl.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
-    if (pickupDateEl) {
+    function updatePickupTimeAvailability() {
+      if (!pickupDateEl || !pickupHourEl || !pickupMinuteEl) return;
+
+      const now = new Date();
       const today = getTodayISO();
+      const currentHour = now.getHours();
+      const currentMinute = now.getMinutes();
+
       pickupDateEl.min = today;
-      pickupDateEl.value = today;
+      if (!pickupDateEl.value || pickupDateEl.value < today) {
+        pickupDateEl.value = today;
+      }
+
+      const isToday = pickupDateEl.value === today;
+
+      // 1. 禁用今天已過的小時
+      Array.from(pickupHourEl.options).forEach((opt) => {
+        if (opt.value === "") return;
+        const h = parseInt(opt.value, 10);
+        opt.disabled = isToday && !Number.isNaN(h) && h < currentHour;
+      });
+
+      if (pickupHourEl.value !== "") {
+        const selectedH = parseInt(pickupHourEl.value, 10);
+        if (isToday && !Number.isNaN(selectedH) && selectedH < currentHour) {
+          pickupHourEl.value = "";
+        }
+      }
+
+      // 2. 若是今天且選到目前小時，禁用已過或當下的分鐘
+      const activeHour = pickupHourEl.value !== "" ? parseInt(pickupHourEl.value, 10) : NaN;
+      const isCurrentHour = isToday && !Number.isNaN(activeHour) && activeHour === currentHour;
+
+      Array.from(pickupMinuteEl.options).forEach((opt) => {
+        if (opt.value === "") return;
+        const m = parseInt(opt.value, 10);
+        opt.disabled = isCurrentHour && !Number.isNaN(m) && m <= currentMinute;
+      });
+
+      if (pickupMinuteEl.value !== "") {
+        const selectedM = parseInt(pickupMinuteEl.value, 10);
+        if (isCurrentHour && !Number.isNaN(selectedM) && selectedM <= currentMinute) {
+          pickupMinuteEl.value = "";
+        }
+      }
+
+      syncPickupSlotValue();
     }
 
-    pickupDateEl?.addEventListener("change", syncPickupSlotValue);
-    pickupHourEl?.addEventListener("change", syncPickupSlotValue);
-    pickupMinuteEl?.addEventListener("change", syncPickupSlotValue);
+    updatePickupTimeAvailability();
 
-    // 送出前防呆：避免只輸入單一顏色、過短描述，或未完整選擇預約日期與時分
+    pickupDateEl?.addEventListener("change", updatePickupTimeAvailability);
+    pickupHourEl?.addEventListener("change", updatePickupTimeAvailability);
+    pickupMinuteEl?.addEventListener("change", updatePickupTimeAvailability);
+
+    // 送出前防呆：保留原本的描述檢查，並檢查預約時間不得早於現在
     const claimForm = document.getElementById("claimForm");
     const proofDescInput = document.getElementById("proofDesc");
     const colorOnlyPattern = /^(黑|白|灰|銀|金|紅|橙|橘|黃|綠|藍|靛|紫|粉|棕|咖|米|深藍|淺藍|天藍|寶藍|藏青|墨綠|軍綠|酒紅|粉紅|玫瑰金|太空灰|銀灰)(色|系)?$/;
@@ -220,14 +265,26 @@
         const hasAnyPickupInput = Boolean(pickupHourEl?.value || pickupMinuteEl?.value);
 
         if (isRequired || hasAnyPickupInput) {
-          syncPickupSlotValue();
+          updatePickupTimeAvailability();
           if (!pickupDateEl?.value || !pickupHourEl?.value || !pickupMinuteEl?.value) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            alert("請完整選擇預約親領的「日期」以及「時」與「分」！");
+            alert("請完整選擇有效且未過期的預約親領「日期」以及「時」與「分」！");
             if (!pickupDateEl?.value) pickupDateEl?.focus();
             else if (!pickupHourEl?.value) pickupHourEl?.focus();
             else pickupMinuteEl?.focus();
+            return;
+          }
+
+          const now = new Date();
+          const selectedDateTime = new Date(
+            `${pickupDateEl.value}T${String(parseInt(pickupHourEl.value, 10)).padStart(2, "0")}:${String(parseInt(pickupMinuteEl.value, 10)).padStart(2, "0")}:00`
+          );
+          if (selectedDateTime <= now) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            alert("預約親領時間不能選擇已經過去的時間，請重新選擇！");
+            pickupHourEl?.focus();
           }
         }
       },
