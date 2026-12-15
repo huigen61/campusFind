@@ -203,6 +203,14 @@ claimForm.addEventListener("submit", async (e) => {
     return;
   }
 
+  if (pickupSlot) {
+    const parsedSlot = new Date(pickupSlot.replace(" ", "T") + ":00");
+    if (!Number.isNaN(parsedSlot.getTime()) && parsedSlot <= new Date()) {
+      showAlert("預約親領時間不能選擇已經過去的時間。", "error");
+      return;
+    }
+  }
+
   const userId = getCurrentUserId();
   const email = currentUser ? currentUser.email : "test@campusfind.edu.tw";
 
