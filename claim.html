@@ -17,6 +17,7 @@
     .badge-locked { background: #fef3c7; color: #92400e; }
     .badge-valuable { background: #fee2e2; color: #991b1b; margin-left: 8px; }
     .item-photo { width: 100%; max-height: 320px; object-fit: cover; border-radius: 8px; margin-bottom: 16px; background: #e5e7eb; display: none; }
+    .valuable-photo-note { display: none; padding: 10px 14px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 8px; font-size: 13px; font-weight: bold; margin-bottom: 16px; }
     .info-grid { display: grid; grid-template-columns: 120px 1fr; gap: 10px 12px; padding: 16px; background: #f9fafb; border-radius: 8px; margin-bottom: 24px; }
     .info-label { font-weight: bold; color: #555; }
     .form-section { border-top: 1px solid #e5e7eb; padding-top: 20px; }
@@ -62,6 +63,9 @@
         <span id="valuableBadge" class="badge badge-valuable" style="display: none;">貴重物品（需提出申請並預約親領）</span>
       </div>
 
+      <div id="valuablePhotoNote" class="valuable-photo-note">
+        貴重物品不公開照片（避免外洩特徵影響防冒領驗證）
+      </div>
       <img id="itemPhoto" class="item-photo" alt="拾獲物品照片" />
 
       <div class="info-grid">
@@ -133,6 +137,52 @@
   </div>
 
   <script type="module">
+    const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
+    const itemPhotoEl = document.getElementById("itemPhoto");
+    const valuablePhotoNoteEl = document.getElementById("valuablePhotoNote");
+    const valuableBadgeEl = document.getElementById("valuableBadge");
+
+    function isSafeImageUrl(url) {
+      if (typeof url !== "string" || !url.trim()) return false;
+      const trimmed = url.trim();
+      return trimmed.startsWith("data:image/") || trimmed.startsWith("https://");
+    }
+
+    function isValuableItem(explicitValuable) {
+      if (explicitValuable === true) return true;
+      const category = (document.getElementById("itemCategory")?.textContent || "").trim();
+      const badgeVisible = valuableBadgeEl && valuableBadgeEl.style.display !== "none";
+      return VALUABLE_CATEGORIES.includes(category) || badgeVisible;
+    }
+
+    function syncPhotoDisplay(imageUrlOverride = null, explicitValuable = null) {
+      if (!itemPhotoEl || !valuablePhotoNoteEl) return;
+      const valuable = isValuableItem(explicitValuable);
+      const rawUrl = imageUrlOverride !== null ? imageUrlOverride : itemPhotoEl.getAttribute("src");
+
+      if (valuable) {
+        itemPhotoEl.removeAttribute("src");
+        itemPhotoEl.style.display = "none";
+        valuablePhotoNoteEl.style.display = "block";
+        return;
+      }
+
+      valuablePhotoNoteEl.style.display = "none";
+      if (isSafeImageUrl(rawUrl)) {
+        if (itemPhotoEl.getAttribute("src") !== rawUrl) {
+          itemPhotoEl.src = rawUrl;
+        }
+        itemPhotoEl.style.display = "block";
+      } else {
+        itemPhotoEl.style.display = "none";
+      }
+    }
+
+    // 供 claim.js 直接呼叫：window.__setClaimItemPhoto(item, isValuable)
+    window.__setClaimItemPhoto = (item = {}, isValuable = null) => {
+      syncPhotoDisplay(item.imageUrl || "", isValuable);
+    };
+
     function updateDetailedProofPrompt() {
       const proofLabel = document.getElementById("proofLabel");
       const proofDesc = document.getElementById("proofDesc");
@@ -151,12 +201,25 @@
       } else {
         proofDesc.placeholder = "請輸入詳細物品描述（不能只有顏色），例如：品牌款式、顏色、花紋或特殊辨識細節";
       }
+      syncPhotoDisplay();
     }
 
-    const observer = new MutationObserver(updateDetailedProofPrompt);
     const catEl = document.getElementById("itemCategory");
+    const observer = new MutationObserver(updateDetailedProofPrompt);
     if (catEl) {
       observer.observe(catEl, { childList: true, characterData: true, subtree: true });
+    }
+    if (valuableBadgeEl) {
+      new MutationObserver(() => syncPhotoDisplay()).observe(valuableBadgeEl, {
+        attributes: true,
+        attributeFilter: ["style", "class"]
+      });
+    }
+    if (itemPhotoEl) {
+      new MutationObserver(() => syncPhotoDisplay()).observe(itemPhotoEl, {
+        attributes: true,
+        attributeFilter: ["src"]
+      });
     }
     updateDetailedProofPrompt();
 
