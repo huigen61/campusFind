@@ -95,6 +95,40 @@ function isGeneralItem(item) {
     return !VALUABLE_CATEGORIES.includes(item?.category || "");
 }
 
+function isSafeImageUrl(url) {
+    if (typeof url !== "string" || !url.trim()) return false;
+    const trimmed = url.trim();
+    return trimmed.startsWith("data:image/") || trimmed.startsWith("https://");
+}
+
+function addItemPhoto(card, item) {
+    if (!isGeneralItem(item) || item?.isValuable === true) {
+        const note = document.createElement("p");
+        note.className = "info";
+        note.style.color = "#991b1b";
+        note.style.fontWeight = "bold";
+        note.textContent = "照片政策：貴重物品不顯示照片";
+        card.appendChild(note);
+        return;
+    }
+
+    const src = item.imageUrl || item.photo;
+    if (!isSafeImageUrl(src)) return;
+
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = `${item.itemName || item.name || "拾獲物"}照片`;
+    img.style.display = "block";
+    img.style.maxWidth = "240px";
+    img.style.maxHeight = "180px";
+    img.style.objectFit = "cover";
+    img.style.borderRadius = "8px";
+    img.style.border = "1px solid #cbd5e1";
+    img.style.margin = "8px 0 10px";
+    img.onerror = () => img.remove();
+    card.appendChild(img);
+}
+
 // 取得物品描述（僅供管理員審核比對）
 function getAdminItemDescription(item) {
     return (
@@ -593,7 +627,7 @@ async function deleteFoundItem(itemDocId) {
     showAlert("已刪除該筆刊登物品。", "success");
 }
 
-// 依搜尋關鍵字渲染認領審核卡片（含管理員專用物品描述對照）
+// 依搜尋關鍵字渲染認領審核卡片（不顯示照片，避免外洩特徵影響驗證）
 function renderFilteredClaims() {
     const keyword = (claimSearchInput?.value || "").trim().toLowerCase();
     claimList.innerHTML = "";
@@ -873,6 +907,8 @@ async function loadFoundItems() {
             const title = document.createElement("h3");
             title.textContent = item.itemName || item.name || "未命名物品";
             card.appendChild(title);
+
+            addItemPhoto(card, item);
 
             addInfo(card, "物品編號", itemSnap.id);
             addInfo(card, "刊登者帳號／學號", item.userId);
