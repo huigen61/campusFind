@@ -45,7 +45,13 @@ function showAlert(message, type = "error") {
 
 function checkIsValuable(item) {
   if (!item) return false;
-  return VALUABLE_CATEGORIES.includes(item.category);
+  return item.isValuable === true || VALUABLE_CATEGORIES.includes(item.category);
+}
+
+function isSafeImageUrl(url) {
+  if (typeof url !== "string" || !url.trim()) return false;
+  const trimmed = url.trim();
+  return trimmed.startsWith("https://") || trimmed.startsWith("data:image/");
 }
 
 function getCurrentUserId() {
@@ -144,12 +150,18 @@ function renderItem(docId, item) {
   }
   document.getElementById("postDate").textContent = formattedDate;
 
-  if (item.photo && item.photo.startsWith("http")) {
-    const imgEl = document.getElementById("itemPhoto");
-    imgEl.src = item.photo;
+  // 圖片顯示分流：貴重物品強制不顯示；一般物品最多顯示單張合法圖片
+  const imgEl = document.getElementById("itemPhoto");
+  const photoUrl = item.imageUrl || item.photo || "";
+  if (!isValuable && isSafeImageUrl(photoUrl)) {
+    imgEl.src = photoUrl;
     imgEl.style.display = "block";
     imgEl.onerror = () => { imgEl.style.display = "none"; };
+  } else {
+    imgEl.removeAttribute("src");
+    imgEl.style.display = "none";
   }
+  window.__setClaimItemPhoto?.({ ...item, imageUrl: isValuable ? "" : photoUrl }, isValuable);
 
   if (isValuable) {
     document.getElementById("valuableBadge").style.display = "inline-block";
