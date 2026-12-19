@@ -44,6 +44,8 @@ const claimList = document.getElementById("claimList");
 const completedClaimList = document.getElementById("completedClaimList");
 const claimSearchInput = document.getElementById("claimSearchInput");
 const clearClaimSearchBtn = document.getElementById("clearClaimSearchBtn");
+const completedSearchInput = document.getElementById("completedSearchInput");
+const clearCompletedSearchBtn = document.getElementById("clearCompletedSearchBtn");
 const adminItemList = document.getElementById("adminItemList");
 const quickDeleteItemIdInput = document.getElementById("quickDeleteItemIdInput");
 const quickDeleteItemBtn = document.getElementById("quickDeleteItemBtn");
@@ -56,8 +58,9 @@ const scheduleDateInput = document.getElementById("scheduleDateInput");
 const refreshScheduleBtn = document.getElementById("refreshScheduleBtn");
 const pickupScheduleList = document.getElementById("pickupScheduleList");
 
-// 暫存認領申請資料供即時搜尋與時間表使用
+// 暫存資料供即時搜尋與時間表使用
 let allClaimRecords = [];
+let allCompletedRecords = [];
 
 function getTodayDateString() {
     const now = new Date();
@@ -778,6 +781,79 @@ function renderFilteredClaims() {
     }
 }
 
+// 依搜尋關鍵字渲染已領取紀錄卡片（唯讀留存，不顯示照片）
+function renderFilteredCompletedClaims() {
+    if (!completedClaimList) return;
+
+    const keyword = (completedSearchInput?.value || "").trim().toLowerCase();
+    completedClaimList.innerHTML = "";
+
+    if (allCompletedRecords.length === 0) {
+        completedClaimList.textContent = "目前沒有已領取紀錄。";
+        return;
+    }
+
+    const filtered = allCompletedRecords.filter(({ docId, claim, userData, itemData }) => {
+        if (!keyword) return true;
+        const itemTitle = itemData.itemName || itemData.name || claim.itemName || "";
+        const requestId = claim.requestId || docId || "";
+        const searchableText = [
+            itemTitle,
+            requestId,
+            claim.itemId,
+            claim.userId,
+            userData.name,
+            claim.applicantEmail,
+            userData.email,
+            claim.pickupSlot,
+            itemData.status
+        ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+
+        return searchableText.includes(keyword);
+    });
+
+    if (filtered.length === 0) {
+        completedClaimList.textContent = `找不到符合「${completedSearchInput.value.trim()}」的已領取紀錄。`;
+        return;
+    }
+
+    for (const { docId, claim, userData, itemData } of filtered) {
+        const card = document.createElement("div");
+        card.className = "claim-card";
+
+        const title = document.createElement("h3");
+        title.textContent =
+            itemData.itemName || itemData.name || claim.itemName || "未命名物品";
+        card.appendChild(title);
+
+        addInfo(card, "申請編號", claim.requestId || docId);
+        addInfo(card, "物品編號", claim.itemId);
+        addInfo(card, "學號", claim.userId);
+        addInfo(card, "姓名", userData.name);
+        addInfo(card, "電子郵件", maskEmail(userData.email || claim.applicantEmail));
+        addInfo(card, "預約時段", claim.pickupSlot);
+        addInfo(card, "完成領取時間", formatTimestamp(claim.completedAt || claim.approvedAt));
+        addInfo(card, "物品目前狀態", itemData.status || STATUS_RECEIVED);
+
+        const status = document.createElement("span");
+        status.className = "status status-completed";
+        status.textContent = "已領取";
+        card.appendChild(status);
+
+        completedClaimList.appendChild(card);
+    }
+}
+
+completedSearchInput?.addEventListener("input", renderFilteredCompletedClaims);
+clearCompletedSearchBtn?.addEventListener("click", () => {
+    completedSearchInput.value = "";
+    renderFilteredCompletedClaims();
+    completedSearchInput.focus();
+});
+
 // 已領取紀錄分頁（唯讀留存，不顯示照片）
 async function loadCompletedClaims() {
     if (!completedClaimList) return;
@@ -791,10 +867,10 @@ async function loadCompletedClaims() {
         );
 
         const snapshot = await getDocs(q);
-        completedClaimList.innerHTML = "";
 
         if (snapshot.empty) {
-            completedClaimList.textContent = "目前沒有已領取紀錄。";
+            allCompletedRecords = [];
+            renderFilteredCompletedClaims();
             return;
         }
 
@@ -836,34 +912,11 @@ async function loadCompletedClaims() {
             return tB - tA;
         });
 
-        for (const { docId, claim, userData, itemData } of records) {
-            const card = document.createElement("div");
-            card.className = "claim-card";
-
-            const title = document.createElement("h3");
-            title.textContent =
-                itemData.itemName || itemData.name || claim.itemName || "未命名物品";
-            card.appendChild(title);
-
-            addInfo(card, "申請編號", claim.requestId || docId);
-            addInfo(card, "物品編號", claim.itemId);
-            addInfo(card, "學號", claim.userId);
-            addInfo(card, "姓名", userData.name);
-            addInfo(card, "電子郵件", maskEmail(userData.email || claim.applicantEmail));
-            addInfo(card, "預約時段", claim.pickupSlot);
-            addInfo(card, "完成領取時間", formatTimestamp(claim.completedAt || claim.approvedAt));
-            addInfo(card, "物品目前狀態", itemData.status || STATUS_RECEIVED);
-
-            const status = document.createElement("span");
-            status.className = "status status-completed";
-            status.textContent = "已領取";
-            card.appendChild(status);
-
-            completedClaimList.appendChild(card);
-        }
+        allCompletedRecords = records;
+        renderFilteredCompletedClaims();
     } catch (error) {
         console.error("讀取已領取紀錄失敗：", error);
-        completedClaimList.textContent = "讀取已領取紀錄失敗：" + error.message;
+        completedClaimList.textContent = `讀取已領取紀錄失敗（${error.code || "error"}）：${error.message}`;
     }
 }
 
