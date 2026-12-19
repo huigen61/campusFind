@@ -41,9 +41,12 @@ const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
 const alertBox = document.getElementById("alertBox");
 const loadingText = document.getElementById("loadingText");
 const claimList = document.getElementById("claimList");
+const completedClaimList = document.getElementById("completedClaimList");
 const claimSearchInput = document.getElementById("claimSearchInput");
 const clearClaimSearchBtn = document.getElementById("clearClaimSearchBtn");
 const adminItemList = document.getElementById("adminItemList");
+const quickDeleteItemIdInput = document.getElementById("quickDeleteItemIdInput");
+const quickDeleteItemBtn = document.getElementById("quickDeleteItemBtn");
 const overdueNotificationList = document.getElementById("overdueNotificationList");
 const matchNotificationList = document.getElementById("matchNotificationList");
 const disposalList = document.getElementById("disposalList");
@@ -84,6 +87,8 @@ function initTabs() {
 
             if (targetId === "panelSchedule") {
                 renderPickupSchedule();
+            } else if (targetId === "panelCompleted") {
+                loadCompletedClaims();
             }
         });
     });
@@ -225,6 +230,16 @@ function addDescriptionEditor(card, itemDocId, currentDesc) {
     card.appendChild(box);
 }
 
+async function refreshAdminSections() {
+    await Promise.all([
+        loadClaims(),
+        loadCompletedClaims(),
+        loadFoundItems(),
+        loadNotifications(),
+        loadDisposalRecords()
+    ]);
+}
+
 function addButton(card, text, className, callback, options = {}) {
     const button = document.createElement("button");
 
@@ -250,12 +265,7 @@ function addButton(card, text, className, callback, options = {}) {
 
         try {
             await callback(extraValue);
-            await Promise.all([
-                loadClaims(),
-                loadFoundItems(),
-                loadNotifications(),
-                loadDisposalRecords()
-            ]);
+            await refreshAdminSections();
         } catch (error) {
             console.error(error);
             showAlert(error.message || "操作失敗，請稍後再試。");
@@ -591,11 +601,13 @@ async function updateClaim(claimDocId, action, rejectReason = "") {
             }
 
             transaction.update(claimRef, {
-                reviewStatus: "Completed"
+                reviewStatus: "Completed",
+                completedAt: serverTimestamp()
             });
 
             transaction.update(itemRef, {
-                status: STATUS_RECEIVED
+                status: STATUS_RECEIVED,
+                receivedAt: serverTimestamp()
             });
         }
     });
@@ -603,18 +615,19 @@ async function updateClaim(claimDocId, action, rejectReason = "") {
     const messages = {
         approve: "認領申請已核准，物品已改為待領取。",
         reject: `認領申請已駁回（原因：${trimmedReason}），物品已恢復待認領並可重新申請。`,
-        complete: "現場領取完成，物品已改為已領取。"
+        complete: "現場領取完成，物品已改為已領取，並已留存於「已領取紀錄」。"
     };
 
     showAlert(messages[action], "success");
 }
 
 async function deleteFoundItem(itemDocId) {
-    if (!itemDocId) {
+    const trimmedId = (itemDocId || "").trim();
+    if (!trimmedId) {
         throw new Error("缺少物品編號，無法刪除。");
     }
 
-    const itemRef = doc(db, COLLECTION_ITEMS, itemDocId);
+    const itemRef = doc(db, COLLECTION_ITEMS, trimmedId);
 
     await runTransaction(db, async (transaction) => {
         const itemSnap = await transaction.get(itemRef);
@@ -626,6 +639,32 @@ async function deleteFoundItem(itemDocId) {
 
     showAlert("已刪除該筆刊登物品。", "success");
 }
+
+// 獨立快速刪除（依物品編號）
+quickDeleteItemBtn?.addEventListener("click", async () => {
+    const targetId = (quickDeleteItemIdInput?.value || "").trim();
+    if (!targetId) {
+        showAlert("請先輸入要刪除的物品編號。");
+        quickDeleteItemIdInput?.focus();
+        return;
+    }
+
+    if (!confirm(`確定要永久刪除物品編號「${targetId}」嗎？此操作無法復原。`)) {
+        return;
+    }
+
+    quickDeleteItemBtn.disabled = true;
+    try {
+        await deleteFoundItem(targetId);
+        quickDeleteItemIdInput.value = "";
+        await refreshAdminSections();
+    } catch (error) {
+        console.error(error);
+        showAlert(error.message || "刪除物品失敗，請稍後再試。");
+    } finally {
+        quickDeleteItemBtn.disabled = false;
+    }
+});
 
 // 依搜尋關鍵字渲染認領審核卡片（不顯示照片，避免外洩特徵影響驗證）
 function renderFilteredClaims() {
@@ -734,6 +773,87 @@ function renderFilteredClaims() {
         }
 
         claimList.appendChild(card);
+    }
+}
+
+// 已領取紀錄分頁（唯讀留存，不顯示照片）
+async function loadCompletedClaims() {
+    if (!completedClaimList) return;
+
+    try {
+        completedClaimList.textContent = "正在載入已領取紀錄...";
+
+        const q = query(
+            collection(db, COLLECTION_CLAIMS),
+            where("reviewStatus", "==", "Completed")
+        );
+
+        const snapshot = await getDocs(q);
+        completedClaimList.innerHTML = "";
+
+        if (snapshot.empty) {
+            completedClaimList.textContent = "目前沒有已領取紀錄。";
+            return;
+        }
+
+        const records = [];
+
+        for (const docSnap of snapshot.docs) {
+            const claim = docSnap.data();
+            let userData = {};
+            let itemData = {};
+
+            if (claim.userId) {
+                const userSnap = await getDoc(doc(db, COLLECTION_USERS, claim.userId));
+                if (userSnap.exists()) userData = userSnap.data();
+            }
+
+            if (claim.itemId) {
+                const itemSnap = await getDoc(doc(db, COLLECTION_ITEMS, claim.itemId));
+                if (itemSnap.exists()) itemData = itemSnap.data();
+            }
+
+            records.push({ docId: docSnap.id, claim, userData, itemData });
+        }
+
+        records.sort((a, b) => {
+            const tA = getSortTime(
+                a.claim.completedAt || a.claim.approvedAt || a.claim.createdAt
+            );
+            const tB = getSortTime(
+                b.claim.completedAt || b.claim.approvedAt || b.claim.createdAt
+            );
+            return tB - tA;
+        });
+
+        for (const { docId, claim, userData, itemData } of records) {
+            const card = document.createElement("div");
+            card.className = "claim-card";
+
+            const title = document.createElement("h3");
+            title.textContent =
+                itemData.itemName || itemData.name || claim.itemName || "未命名物品";
+            card.appendChild(title);
+
+            addInfo(card, "申請編號", claim.requestId || docId);
+            addInfo(card, "物品編號", claim.itemId);
+            addInfo(card, "學號", claim.userId);
+            addInfo(card, "姓名", userData.name);
+            addInfo(card, "電子郵件", maskEmail(userData.email || claim.applicantEmail));
+            addInfo(card, "預約時段", claim.pickupSlot);
+            addInfo(card, "完成領取時間", formatTimestamp(claim.completedAt || claim.approvedAt));
+            addInfo(card, "物品目前狀態", itemData.status || STATUS_RECEIVED);
+
+            const status = document.createElement("span");
+            status.className = "status status-completed";
+            status.textContent = "已領取";
+            card.appendChild(status);
+
+            completedClaimList.appendChild(card);
+        }
+    } catch (error) {
+        console.error("讀取已領取紀錄失敗：", error);
+        completedClaimList.textContent = "讀取已領取紀錄失敗：" + error.message;
     }
 }
 
@@ -920,15 +1040,34 @@ async function loadFoundItems() {
 
             addDescriptionEditor(card, itemSnap.id, getAdminItemDescription(item));
 
-            addButton(
-                card,
-                "刪除物品",
-                "reject-btn",
-                () => deleteFoundItem(itemSnap.id),
-                {
-                    confirmMessage: `確定要永久刪除物品「${item.itemName || item.name || itemSnap.id}」嗎？此操作無法復原。`
+            // 獨立的卡片動作列（刪除物品拉出並靠右）
+            const actions = document.createElement("div");
+            actions.className = "item-actions";
+
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.textContent = "刪除物品";
+            deleteBtn.className = "delete-item-btn";
+
+            deleteBtn.addEventListener("click", async () => {
+                const itemLabel = item.itemName || item.name || itemSnap.id;
+                if (!confirm(`確定要永久刪除物品「${itemLabel}」嗎？此操作無法復原。`)) {
+                    return;
                 }
-            );
+
+                deleteBtn.disabled = true;
+                try {
+                    await deleteFoundItem(itemSnap.id);
+                    await refreshAdminSections();
+                } catch (error) {
+                    console.error(error);
+                    showAlert(error.message || "刪除物品失敗，請稍後再試。");
+                    deleteBtn.disabled = false;
+                }
+            });
+
+            actions.appendChild(deleteBtn);
+            card.appendChild(actions);
 
             adminItemList.appendChild(card);
         }
@@ -1145,6 +1284,7 @@ onAuthStateChanged(auth, async (user) => {
         await checkOverdueItems();
 
         loadClaims();
+        loadCompletedClaims();
         loadFoundItems();
         loadNotifications();
         loadDisposalRecords();
