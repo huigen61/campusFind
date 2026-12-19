@@ -89,6 +89,8 @@ function initTabs() {
                 renderPickupSchedule();
             } else if (targetId === "panelCompleted") {
                 loadCompletedClaims();
+            } else if (targetId === "panelDeleteItems") {
+                loadFoundItems();
             }
         });
     });
@@ -804,13 +806,21 @@ async function loadCompletedClaims() {
             let itemData = {};
 
             if (claim.userId) {
-                const userSnap = await getDoc(doc(db, COLLECTION_USERS, claim.userId));
-                if (userSnap.exists()) userData = userSnap.data();
+                try {
+                    const userSnap = await getDoc(doc(db, COLLECTION_USERS, claim.userId));
+                    if (userSnap.exists()) userData = userSnap.data();
+                } catch (e) {
+                    console.warn("讀取已領取紀錄的使用者資料失敗：", e);
+                }
             }
 
             if (claim.itemId) {
-                const itemSnap = await getDoc(doc(db, COLLECTION_ITEMS, claim.itemId));
-                if (itemSnap.exists()) itemData = itemSnap.data();
+                try {
+                    const itemSnap = await getDoc(doc(db, COLLECTION_ITEMS, claim.itemId));
+                    if (itemSnap.exists()) itemData = itemSnap.data();
+                } catch (e) {
+                    console.warn("讀取已領取紀錄的物品資料失敗：", e);
+                }
             }
 
             records.push({ docId: docSnap.id, claim, userData, itemData });
@@ -958,22 +968,30 @@ async function loadClaims() {
             let itemData = {};
 
             if (claim.userId) {
-                const userSnap = await getDoc(
-                    doc(db, COLLECTION_USERS, claim.userId)
-                );
+                try {
+                    const userSnap = await getDoc(
+                        doc(db, COLLECTION_USERS, claim.userId)
+                    );
 
-                if (userSnap.exists()) {
-                    userData = userSnap.data();
+                    if (userSnap.exists()) {
+                        userData = userSnap.data();
+                    }
+                } catch (e) {
+                    console.warn("讀取認領申請的使用者資料失敗：", e);
                 }
             }
 
             if (claim.itemId) {
-                const itemSnap = await getDoc(
-                    doc(db, COLLECTION_ITEMS, claim.itemId)
-                );
+                try {
+                    const itemSnap = await getDoc(
+                        doc(db, COLLECTION_ITEMS, claim.itemId)
+                    );
 
-                if (itemSnap.exists()) {
-                    itemData = itemSnap.data();
+                    if (itemSnap.exists()) {
+                        itemData = itemSnap.data();
+                    }
+                } catch (e) {
+                    console.warn("讀取認領申請的物品資料失敗：", e);
                 }
             }
 
@@ -1040,7 +1058,6 @@ async function loadFoundItems() {
 
             addDescriptionEditor(card, itemSnap.id, getAdminItemDescription(item));
 
-            // 獨立的卡片動作列（刪除物品拉出並靠右）
             const actions = document.createElement("div");
             actions.className = "item-actions";
 
