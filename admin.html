@@ -90,7 +90,7 @@
             display: block;
         }
 
-        /* 認領審核搜尋列 */
+        /* 搜尋列 */
         .search-bar {
             display: flex;
             gap: 10px;
@@ -423,6 +423,17 @@
             <p class="section-description">
                 查看已完成現場領取的認領案件與對應物品紀錄（唯讀留存）。
             </p>
+
+            <div class="search-bar">
+                <input
+                    type="text"
+                    id="completedSearchInput"
+                    class="search-input"
+                    placeholder="搜尋物品名稱、學號、姓名、申請編號、物品編號或預約時段..."
+                />
+                <button type="button" id="clearCompletedSearchBtn" class="clear-btn">清除搜尋</button>
+            </div>
+
             <div id="completedClaimList">
                 正在載入已領取紀錄...
             </div>
@@ -480,6 +491,6 @@
 
     </div>
 
-    <script type="module" src="./admin.js?v=2"></script>
+    <script type="module" src="./admin.js?v=3"></script>
 </body>
 </html>
