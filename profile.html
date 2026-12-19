@@ -64,6 +64,40 @@
       font-size: 14px;
     }
     .form-group textarea { min-height: 85px; resize: vertical; }
+    .valuable-photo-warning {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .photo-preview-box {
+      margin-top: 8px;
+      display: none;
+    }
+    .photo-preview-box img {
+      display: block;
+      max-width: 100%;
+      max-height: 200px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      margin-bottom: 6px;
+    }
+    .btn-remove-photo {
+      padding: 5px 10px;
+      border: 1px solid #fca5a5;
+      border-radius: 6px;
+      background: #fff;
+      color: #dc2626;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .photo-hint { font-size: 12px; color: #64748b; margin-top: 4px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
     .btn-cancel {
       padding: 9px 16px;
@@ -177,6 +211,22 @@
           </select>
         </div>
 
+        <!-- 圖片編輯區塊（依類別自動切換） -->
+        <div class="form-group" id="editPhotoGroup">
+          <label for="editPhotoInput">物品照片（一般物品限 1 張）</label>
+          <div id="editValuableWarning" class="valuable-photo-warning">
+            貴重物品（錢包、3C產品、證件）不開放上傳照片；儲存時會自動清除原有照片以防止特徵外洩。
+          </div>
+          <div id="editPhotoControls">
+            <input type="file" id="editPhotoInput" accept="image/*" />
+            <div class="photo-hint">未選擇新圖片則保留原圖；系統會自動壓縮後儲存。</div>
+            <div id="editPhotoPreviewBox" class="photo-preview-box">
+              <img id="editPhotoPreview" alt="預覽照片" />
+              <button type="button" id="removeEditPhotoBtn" class="btn-remove-photo">移除目前圖片</button>
+            </div>
+          </div>
+        </div>
+
         <div class="form-group">
           <label for="editLocation">拾獲地點</label>
           <input type="text" id="editLocation" required />
@@ -226,6 +276,8 @@
 
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
     const EDITABLE_STATUSES = ["待認領"];
+    const VALUABLE_CATEGORIES = ["錢包", "3C產品", "證件", "貴重物品"];
+    const MAX_BASE64_LENGTH = 900000;
 
     const editModalBackdrop = document.getElementById("editModalBackdrop");
     const editFoundForm = document.getElementById("editFoundForm");
@@ -239,8 +291,116 @@
     const cancelEditBtn = document.getElementById("cancelEditBtn");
     const saveEditBtn = document.getElementById("saveEditBtn");
 
+    const editValuableWarning = document.getElementById("editValuableWarning");
+    const editPhotoControls = document.getElementById("editPhotoControls");
+    const editPhotoInput = document.getElementById("editPhotoInput");
+    const editPhotoPreviewBox = document.getElementById("editPhotoPreviewBox");
+    const editPhotoPreview = document.getElementById("editPhotoPreview");
+    const removeEditPhotoBtn = document.getElementById("removeEditPhotoBtn");
+
     let currentUserId = "";
     let foundItemsMap = new Map();
+    let currentEditImageUrl = null; // null 代表無圖片或已移除；字串代表要儲存的 Base64 / 網址
+
+    function isValuableCategory(category) {
+      return VALUABLE_CATEGORIES.includes(category);
+    }
+
+    function isSafeImageUrl(url) {
+      if (typeof url !== "string" || !url.trim()) return false;
+      const trimmed = url.trim();
+      return trimmed.startsWith("data:image/") || trimmed.startsWith("https://");
+    }
+
+    function compressImageToBase64(file, maxWidth = 800, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("讀取圖片失敗"));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("圖片格式不支援"));
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            let width = img.width;
+            let height = img.height;
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            let dataUrl = canvas.toDataURL("image/jpeg", quality);
+            if (dataUrl.length > MAX_BASE64_LENGTH) {
+              dataUrl = canvas.toDataURL("image/jpeg", 0.5);
+            }
+            if (dataUrl.length > MAX_BASE64_LENGTH) {
+              reject(new Error("圖片壓縮後仍過大，請換一張較小的圖片。"));
+              return;
+            }
+            resolve(dataUrl);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function updatePhotoPreviewUI() {
+      if (isSafeImageUrl(currentEditImageUrl)) {
+        editPhotoPreview.src = currentEditImageUrl;
+        editPhotoPreviewBox.style.display = "block";
+      } else {
+        editPhotoPreview.removeAttribute("src");
+        editPhotoPreviewBox.style.display = "none";
+      }
+    }
+
+    function toggleEditPhotoByCategory() {
+      const isValuable = isValuableCategory(editCategoryInput.value);
+      if (isValuable) {
+        editValuableWarning.style.display = "block";
+        editPhotoControls.style.display = "none";
+        editPhotoInput.value = "";
+      } else {
+        editValuableWarning.style.display = "none";
+        editPhotoControls.style.display = "block";
+        updatePhotoPreviewUI();
+      }
+    }
+
+    editCategoryInput.addEventListener("change", toggleEditPhotoByCategory);
+
+    editPhotoInput.addEventListener("change", async () => {
+      const file = editPhotoInput.files?.[0];
+      if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        alert("請選擇圖片檔案（JPG、PNG 等）。");
+        editPhotoInput.value = "";
+        return;
+      }
+
+      try {
+        saveEditBtn.disabled = true;
+        saveEditBtn.textContent = "圖片壓縮中...";
+        currentEditImageUrl = await compressImageToBase64(file);
+        updatePhotoPreviewUI();
+      } catch (err) {
+        alert(err.message || "圖片處理失敗");
+        editPhotoInput.value = "";
+      } finally {
+        saveEditBtn.disabled = false;
+        saveEditBtn.textContent = "儲存變更";
+      }
+    });
+
+    removeEditPhotoBtn.addEventListener("click", () => {
+      currentEditImageUrl = null;
+      editPhotoInput.value = "";
+      updatePhotoPreviewUI();
+    });
 
     function escapeHtml(text) {
       return String(text ?? "")
@@ -376,6 +536,11 @@
       editDescriptionInput.value = item.description || item.features || "";
       editStoragePointInput.value = item.storagePoint || item.storageOffice || "";
 
+      const existingPhoto = item.imageUrl || item.photo || null;
+      currentEditImageUrl = isSafeImageUrl(existingPhoto) ? existingPhoto : null;
+      editPhotoInput.value = "";
+      toggleEditPhotoByCategory();
+
       editModalBackdrop.classList.add("open");
       editModalBackdrop.setAttribute("aria-hidden", "false");
     }
@@ -384,6 +549,9 @@
       editModalBackdrop.classList.remove("open");
       editModalBackdrop.setAttribute("aria-hidden", "true");
       editFoundForm.reset();
+      currentEditImageUrl = null;
+      editPhotoInput.value = "";
+      updatePhotoPreviewUI();
     }
 
     cancelEditBtn.addEventListener("click", closeEditModal);
@@ -404,6 +572,7 @@
       const description = editDescriptionInput.value.trim();
       const storagePoint = editStoragePointInput.value;
       const todayStr = getTodayDateString();
+      const isValuable = isValuableCategory(category);
 
       if (!docId || !itemName || !category || !location || !date || !storagePoint) {
         alert("請完整填寫所有必填欄位！");
@@ -444,6 +613,8 @@
           date: date,
           description: description,
           storagePoint: storagePoint,
+          isValuable: isValuable,
+          imageUrl: isValuable ? null : (isSafeImageUrl(currentEditImageUrl) ? currentEditImageUrl : null),
           updatedAt: serverTimestamp()
         });
 
@@ -469,10 +640,8 @@
       const userId = user.email ? user.email.split("@")[0].toUpperCase() : user.uid;
       currentUserId = userId;
 
-      // 1. 讀取「我刊登的拾獲物品」（24 小時內可修改）
       await loadMyFoundItems(userId);
 
-      // 2. 讀取「我的認領申請」（顯示審核狀態與駁回原因）
       const claimSnap = await getDocs(query(collection(db, "claimRequests"), where("userId", "==", userId)));
       const claimTbody = document.getElementById("my-claim-list");
       claimTbody.innerHTML = claimSnap.empty ? `<tr><td colspan="5">尚無認領申請紀錄</td></tr>` : "";
@@ -494,7 +663,6 @@
           </tr>`;
       });
 
-      // 3. 讀取「我的遺失協尋」
       const lostSnap = await getDocs(query(collection(db, "lostReports"), where("userId", "==", userId)));
       const lostTbody = document.getElementById("my-lost-list");
       lostTbody.innerHTML = lostSnap.empty ? `<tr><td colspan="5">尚無協尋登記</td></tr>` : "";
