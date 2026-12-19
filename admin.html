@@ -345,7 +345,7 @@
         <h1>校園失物招領系統｜管理員後台</h1>
 
         <p class="subtitle">
-            點選上方按鈕切換功能區塊，快速處理認領審核、已領取紀錄、領取時間表、通知分區與一般物品報廢。
+            點選上方按鈕切換功能區塊，快速處理認領審核、刪除物品、已領取紀錄、領取時間表、通知分區與一般物品報廢。
         </p>
 
         <div id="alertBox" class="alert"></div>
@@ -354,6 +354,9 @@
         <div class="tab-bar" role="tablist">
             <button type="button" id="tabBtnClaims" class="tab-btn active" data-tab="panelClaims">
                 認領審核申請
+            </button>
+            <button type="button" id="tabBtnDeleteItems" class="tab-btn" data-tab="panelDeleteItems">
+                刪除物品管理
             </button>
             <button type="button" id="tabBtnCompleted" class="tab-btn" data-tab="panelCompleted">
                 已領取紀錄
@@ -388,8 +391,11 @@
             </div>
 
             <div id="claimList"></div>
+        </section>
 
-            <h3 class="sub-heading">已刊登物品管理（管理員刪除）</h3>
+        <!-- 刪除物品管理（獨立分頁） -->
+        <section id="panelDeleteItems" class="tab-panel">
+            <h2>已刊登物品管理（管理員刪除）</h2>
             <p class="section-description">
                 檢視所有刊登物品，並可透過獨立刪除按鈕移除不當或重複刊登的物品；若物品描述未按提示填寫，也可在此直接修改儲存。
             </p>
@@ -474,6 +480,6 @@
 
     </div>
 
-    <script type="module" src="./admin.js"></script>
+    <script type="module" src="./admin.js?v=2"></script>
 </body>
 </html>
