@@ -286,17 +286,19 @@
 
             card.appendChild(title);
 
-            // 圖片顯示分流：貴重物品不顯示照片；一般物品有照片才顯示單張縮圖
+            // 圖片顯示分流：貴重物品不顯示照片；一般物品有照片才顯示單張縮圖（相容 imageUrl 與 photo）
+            const imageSrc = item.imageUrl || item.photo;
             if (isValuable) {
                 const badge = document.createElement("div");
                 badge.className = "valuable-photo-note";
                 badge.textContent = "貴重物品不公開照片（避免外洩特徵影響驗證）";
                 card.appendChild(badge);
-            } else if (isSafeImageUrl(item.imageUrl)) {
+            } else if (isSafeImageUrl(imageSrc)) {
                 const img = document.createElement("img");
-                img.src = item.imageUrl;
+                img.src = imageSrc;
                 img.alt = `${item.itemName || "拾獲物"}照片`;
                 img.className = "item-photo";
+                img.onerror = () => img.remove();
                 card.appendChild(img);
             }
 
