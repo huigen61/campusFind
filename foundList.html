@@ -60,6 +60,29 @@
             margin: 6px 0;
         }
 
+        .item-photo {
+            display: block;
+            width: 100%;
+            max-width: 280px;
+            max-height: 220px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            margin: 10px 0 12px;
+        }
+
+        .valuable-photo-note {
+            display: inline-block;
+            margin: 8px 0 12px;
+            padding: 6px 12px;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
         .item p.general-pickup-note {
             margin-top: 12px;
             padding: 10px 14px;
@@ -156,6 +179,7 @@
 
     function matchesValuableScope(item) {
         if (!item) return false;
+        if (item.isValuable === true) return true;
         const text = `${item.itemName || ""} ${item.name || ""} ${item.description || ""} ${item.features || ""}`.toLowerCase();
         const hitKeyword = VALUABLE_KEYWORDS.some(kw => text.includes(kw.toLowerCase()));
 
@@ -163,6 +187,12 @@
             return hitKeyword;
         }
         return LEGACY_VALUABLE_CATEGORIES.includes(item.category) || hitKeyword;
+    }
+
+    function isSafeImageUrl(url) {
+        if (typeof url !== "string" || !url.trim()) return false;
+        const trimmed = url.trim();
+        return trimmed.startsWith("data:image/") || trimmed.startsWith("https://");
     }
 
     function isClosedItem(item) {
@@ -255,6 +285,20 @@
             }
 
             card.appendChild(title);
+
+            // 圖片顯示分流：貴重物品不顯示照片；一般物品有照片才顯示單張縮圖
+            if (isValuable) {
+                const badge = document.createElement("div");
+                badge.className = "valuable-photo-note";
+                badge.textContent = "貴重物品不公開照片（避免外洩特徵影響驗證）";
+                card.appendChild(badge);
+            } else if (isSafeImageUrl(item.imageUrl)) {
+                const img = document.createElement("img");
+                img.src = item.imageUrl;
+                img.alt = `${item.itemName || "拾獲物"}照片`;
+                img.className = "item-photo";
+                card.appendChild(img);
+            }
 
             details.forEach(([label, value]) => {
                 const p = document.createElement("p");
