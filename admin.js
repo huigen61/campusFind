@@ -55,12 +55,6 @@ const isGeneralItem = (item) => !VALUABLE_CATEGORIES.includes(item?.category || 
 const getAdminItemDescription = (item) => (item?.adminDescription || item?.description || item?.features || item?.itemDesc || "").trim();
 const getBaseDateValue = (item) => item?.date || item?.postDate || item?.createdAt || null;
 
-const isRestrictedItemDesc = (item) => {
-    if (!item) return false;
-    if (item.category === "證件") return true;
-    return item.isValuable === true && !isGeneralItem(item);
-};
-
 function showAlert(msg, type = "error") {
     if (!alertBox) return;
     alertBox.textContent = msg;
@@ -81,15 +75,11 @@ function addInfo(card, label, value) {
     card.appendChild(p);
 }
 
-function addSecretDescription(card, value, options = {}) {
+function addSecretDescription(card, value) {
     const p = document.createElement("p");
     p.className = "info";
-    const isRestricted = options.isRestricted ?? false;
-    const label = isRestricted ? "物品描述（僅管理員可見）" : "物品描述（前台公開特徵）";
-    p.style.cssText = isRestricted
-        ? "background:#eff6ff;border-left:4px solid #1e3a8a;padding:8px 12px;border-radius:6px;color:#1e3a8a;font-weight:bold;"
-        : "background:#f8fafc;border-left:4px solid #475569;padding:8px 12px;border-radius:6px;color:#334155;font-weight:bold;";
-    p.textContent = `${label}：${value || "未填寫"}`;
+    p.style.cssText = "background:#eff6ff;border-left:4px solid #1e3a8a;padding:8px 12px;border-radius:6px;color:#1e3a8a;font-weight:bold;";
+    p.textContent = `物品描述（前台公開特徵）：${value || "未填寫"}`;
     card.appendChild(p);
 }
 
@@ -345,9 +335,7 @@ function renderFilteredClaims() {
         addInfo(card, "學號", claim.userId);
         addInfo(card, "姓名", userData.name);
         addInfo(card, "電子郵件", maskEmail(userData.email || claim.applicantEmail));
-        addSecretDescription(card, getAdminItemDescription(itemData), {
-            isRestricted: isRestrictedItemDesc(itemData)
-        });
+        addSecretDescription(card, getAdminItemDescription(itemData));
         addInfo(card, "申請人認領證明", claim.proofDesc);
         addInfo(card, "預約時段", claim.pickupSlot);
         const st = document.createElement("span"); st.className = "status";
@@ -464,9 +452,7 @@ function renderFilteredFoundItems() {
         card.appendChild(h3);
         addItemPhoto(card, item);
         addInfo(card, "物品編號", id); addInfo(card, "刊登者帳號／學號", item.userId); addInfo(card, "物品類別", item.category);
-        addSecretDescription(card, getAdminItemDescription(item), {
-            isRestricted: isRestrictedItemDesc(item)
-        });
+        addSecretDescription(card, getAdminItemDescription(item));
         addInfo(card, "拾獲地點", item.location || item.foundLocation); addInfo(card, "保管據點", item.storagePoint || item.storageOffice); addInfo(card, "目前狀態", item.status);
         addDescriptionEditor(card, id, getAdminItemDescription(item));
         const actions = document.createElement("div"); actions.className = "item-actions";
